@@ -65,7 +65,6 @@ $scope = array_unique(['a', 'b', 'a']);
 $merged = [...$data, 4];    // [1, 2, 3, 4]
 [$first, , $third] = $data; // 1, 3
 ['test' => $value] = $map;  // 123
-// Since 8.4
 array_find($data, fn($v) => $v > 1); // 2
 \end{lstlisting}
 
@@ -75,7 +74,7 @@ array_find($data, fn($v) => $v > 1); // 2
 By default, PHP converts types implicitly (\emph{"weak" mode}). Declaring
 \q{declare(strict\_types=1);} at the top of a file turns it into a strict mode, where passing
 a wrong scalar type throws \q{TypeError}. Types can be declared for arguments, returns,
-properties, and (\emph{since 8.3}) class constants:
+properties, and class constants:
 
 \begin{lstlisting}
 declare(strict_types=1);
@@ -95,9 +94,50 @@ function users(): array { /* ... */ }
 \end{lstlisting}
 
 
+\newpage
+\subsubsection{Controlling Flow}
+
+Branching and loops follow the C-style syntax. The \q{switch}-statement compares loosely
+(\q{==}) and falls through to the next \q{case} until \q{break}, while \q{foreach} iterates
+over arrays and any \q{Traversable} object:
+
+\begin{lstlisting}
+if ($hp <= 0) { $state = 'dead'; }
+elseif ($hp < 30) { $state = 'wounded'; }
+else { $state = 'healthy'; }
+// Ternary: 'edit' if $isAdmin is truthy, else 'view'
+$mode = $isAdmin ? 'edit' : 'view';
+// Short ternary: fallback for any falsy value
+// ('', '0', 0, [], null); warns if key is missing
+$title = $input['title'] ?: 'Untitled';
+// Null coalescing: fallback only for null or
+// missing key (no warning); keeps '' and '0'
+$title = $input['title'] ?? 'Untitled';
+
+switch ($command) {
+  case 'up':
+    move($command);
+    break;
+  default:
+    idle();
+}
+
+for ($i = 0; $i < 3; $i++) { /* ... */ }
+foreach ($map as $key => $value) { /* ... */ }
+// By reference: changes the original array
+foreach ($data as &$item) { $item *= 2; }
+unset($item); // break the reference
+while ($queue->valid()) { $queue->next(); }
+do { $roll = rand(1, 6); } while ($roll !== 6);
+\end{lstlisting}
+
+\noindent Templates may use the alternative syntax (\q{if (...): ... endif;},
+\q{foreach (...): ... endforeach;}) to keep HTML readable.
+
+
 \subsubsection{Matching Conditions}
 
-The \q{match}-expression (\emph{since 8.0}) is a strict (\q{===}) alternative to \q{switch} that
+The \q{match}-expression is a strict (\q{===}) alternative to \q{switch} that
 returns a value and throws \q{UnhandledMatchError} if no condition fits:
 
 \begin{lstlisting}
@@ -133,7 +173,8 @@ $cache ??= loadCache();
 zones are handled natively:
 
 \begin{lstlisting}
-$start = new DateTimeImmutable('2026-01-01', new DateTimeZone('Europe/Warsaw'));
+$start = new DateTimeImmutable('2026-01-01',
+    new DateTimeZone('Europe/Warsaw'));
 $end = $start->modify('+1 month');
 $days = $start->diff($end)->days; // 31
 echo $end->format('D, M j, Y'); // Sun, Feb 1, 2026
@@ -153,10 +194,14 @@ current time in tests (\q{Carbon::setTestNow()}).
 
 \subsubsection{Declaring Input Arguments}
 
-Arguments can be positional, optional (with defaults), named (\emph{since 8.0}), and variadic:
+Arguments can be positional, optional (with defaults), named, and variadic:
 
 \begin{lstlisting}
-function add(string $value, ?int $id = null, string ...$tags): void {}
+function add(
+    string $value,
+    ?int $id = null,
+    string ...$tags
+): void { /* ... */ }
 
 add('test');                    // Optional 'id'
 add('test', 123, 'a', 'b');     // Variadic 'tags'
@@ -165,14 +210,13 @@ add(...['value' => 'test']);    // Unpacking
 \end{lstlisting}
 
 
+\newpage
 \subsubsection{Initializing Classes}
 
 Each class has a single parent (\q{extends}), may implement multiple interfaces
 (\q{implements}), and reuse code horizontally via \q{trait}s. Constructor promotion,
-\q{readonly} properties, property hooks, and asymmetric visibility (\emph{since 8.4})
-reduce boilerplate:
+\q{readonly} properties, property hooks, and asymmetric visibility reduce boilerplate:
 
-\newpage
 \begin{lstlisting}
 final class Hero
   extends Character
@@ -197,22 +241,122 @@ final class Hero
       'name' => $this->name,
       'level' => $this->level
     ];
-  }
+  }(*@ \stopnumber @*)
 }
 
-// No extra parentheses since 8.4
 echo new Hero('Tom')->title; // Tom [1]
 \end{lstlisting}
 
 \noindent Class modifiers: \q{abstract} (prevents instantiation), \q{final} (prohibits
-inheritance), and \q{readonly} (all properties are immutable). Visibility is controlled by
-\q{public}, \q{protected}, and \q{private}; \q{static} grants access without instantiation.
+inheritance), and \q{readonly} (all properties are immutable). Visibility of properties,
+methods, and constants is controlled by:
+
+\begin{itemize}
+  \item \q{public} -- accessible from anywhere (default when omitted);
+  \item \q{protected} -- accessible within the class, its descendants, and ancestors;
+  \item \q{private} -- accessible only within the declaring class (not inherited by
+  children, which may declare their own member with the same name);
+  \item \q{static} -- belongs to the class rather than to an instance, shared by all objects
+  and accessed via \q{Class::\$prop} or \q{Class::method()} without instantiation (no
+  \q{\$this} inside).
+\end{itemize}
+
+\noindent Interfaces declare contracts (methods and constants), abstract classes mix
+implemented and abstract methods, and traits copy their members into the using class
+(conflicts are resolved by \q{insteadof} and \q{as}). Inside a class, \q{self::} points to the
+declaring class, \q{static::} -- to the called one (late static binding), and \q{parent::} --
+to the ancestor:
+
+\begin{lstlisting}
+interface HasHealth
+{
+  const int MAX_HP = 100;
+  public function heal(int $hp): void;
+}
+
+abstract class Character implements HasHealth
+{
+  protected int $hp = self::MAX_HP;
+  public function __construct(
+    protected string $race = 'human',
+  ) {}
+
+  abstract public function attack(): int;
+
+  // Returns an instance of the called class
+  public static function spawn(): static
+  {
+    return new static();
+  }
+}
+
+trait HasInventory
+{
+  private array $items = [];
+
+  public function take(string $item): void
+  {
+    $this->items[] = $item;
+  }
+}
+
+class Elf extends Character
+{
+  use HasInventory;
+
+  public function __construct(public int $age = 300)
+  {
+    parent::__construct('elf');
+  }
+
+  public int $mana = 0 {
+    // Validate/bound on assignment
+    set => max(0, min($value, 50));
+  }
+
+  public function attack(): int { return 12; }
+  public function heal(int $hp): void
+  {
+    $this->hp = min($this->hp + $hp, self::MAX_HP);
+  }(*@ \stopnumber @*)
+}
+
+$elf = Elf::spawn();       // Elf, not Character
+$elf instanceof HasHealth; // true
+$elf::class;               // 'Elf'
+$copy = clone $elf; // shallow copy (calls __clone)
+\end{lstlisting}
+
+\noindent Objects are passed by handle: assigning or passing an object shares the same
+instance, so \q{clone} is required for an independent copy (and \q{\_\_clone} for a deep one).
+\q{\_\_destruct} runs when the last reference is released. Anonymous classes
+(\q{new class(...) extends Base \{ ... \}}) are useful for one-off implementations and test
+doubles:
+
+\begin{lstlisting}
+// Stub with a fixed damage for a battle test
+$dummy = new class('orc') extends Character {
+  public function attack(): int { return 5; }
+  public function heal(int $hp): void {}
+};
+$dummy->attack(); // 5
+$dummy instanceof Character; // true
+
+// One-off implementation of an interface
+$label = new class implements Stringable {
+  public function __toString(): string
+  {
+    return 'anonymous';
+  }
+};
+echo $label; // anonymous
+\end{lstlisting}
 
 
 \subsubsection{Enumerating Classifications}
 
-Enums (\emph{since 8.1}) are classes with a predefined set of cases. Backed enums keep a scalar
-value, and both can contain methods and implement interfaces:
+Enums are classes with a predefined set of cases. Backed enums keep a scalar value, and both
+can contain methods and implement interfaces:
 
 \begin{lstlisting}
 enum Status: string
@@ -240,14 +384,15 @@ them automatically:
 
 \begin{lstlisting}
 $prefix = 'INFO';
-$logger = function (string $msg) use ($prefix) { echo "$prefix: $msg"; };
+$logger = function (string $msg) use ($prefix) {
+  echo "$prefix: $msg";
+};
 $double = fn(int $x) => $x * 2;
 
-// First-class callable syntax (since 8.1)
+// First-class callable syntax
 $upper = strtoupper(...);
 array_map($double, [1, 2, 3]); // [2, 4, 6]
-
-// Pipe operator (since 8.5)
+// Pipe operator
 $result = '  hello ' |> trim(...) |> $upper; // HELLO
 \end{lstlisting}
 
@@ -268,11 +413,10 @@ function lines(string $path): Generator
 
 \subsubsection{Operating Asynchronously}
 
-PHP executes code synchronously, but \q{Fiber}s (\emph{since 8.1}) allow to pause and resume a
-function, which is the foundation of the \q{Revolt} event loop, \q{Amp} (v3), and the
-\q{react/async}-package of \q{ReactPHP}. Parallel HTTP requests are also available
-through \q{curl\_multi} (or \q{Http::pool} in Laravel), and heavy tasks are commonly moved into
-queues:
+PHP executes code synchronously, but \q{Fiber}s allow to pause and resume a function, which is
+the foundation of the \q{Revolt} event loop, \q{Amp} (v3), and the \q{react/async}-package of
+\q{ReactPHP}. Parallel HTTP requests are also available through \q{curl\_multi} (or
+\q{Http::pool} in Laravel), and heavy tasks are commonly moved into queues:
 
 \begin{lstlisting}
 $fiber = new Fiber(function (string $x): string {
@@ -285,6 +429,7 @@ echo $fiber->getReturn(); // Task resumed
 \end{lstlisting}
 
 
+\newpage
 \subsubsection{Overloading Behavior}
 
 "Magic methods" declare a custom behavior for built-in operations:
@@ -294,8 +439,7 @@ echo $fiber->getReturn(); // Task resumed
   \item \q{\_\_invoke} -- allows an object to be called as a function;
   \item \q{\_\_get}, \q{\_\_set}, \q{\_\_isset}, \q{\_\_unset} -- access to inaccessible
   properties;
-  \item \q{\_\_call}, \q{\_\_callStatic} -- calls of undefined methods
-  (widely used by Laravel Facades);
+  \item \q{\_\_call}, \q{\_\_callStatic} -- calls of undefined methods;
   \item \q{\_\_serialize}, \q{\_\_unserialize}, \q{\_\_clone} -- control serialization and
   cloning.
 \end{itemize}
@@ -320,9 +464,8 @@ class Model
 
 \subsubsection{Using Attributes}
 
-Attributes (\emph{since 8.0}) attach structured metadata to classes, methods, properties, and
-arguments; they are read via the Reflection API and power routing, validation, and testing in
-frameworks:
+Attributes attach structured metadata to classes, methods, properties, and arguments; they are
+read via the Reflection API and power routing, validation, and testing in frameworks:
 
 \begin{lstlisting}
 #[Attribute(Attribute::TARGET_METHOD)]
@@ -339,7 +482,7 @@ abstract class Controller
 class ChatController extends Controller
 {
   #[Route('/chat')]
-  #[\Override] // since 8.3: fatal error if the parent has no such method
+  #[\Override] // error if it's missing in parent cls
   public function index(): void {}
 }
 
@@ -348,7 +491,6 @@ echo $attrs[0]->newInstance()->path; // /chat
 \end{lstlisting}
 
 
-\newpage
 \subsubsection{Managing Components}
 
 Namespaces isolate names, and the \q{use}-statement imports them (optionally with aliases to
@@ -356,10 +498,9 @@ resolve collisions). Composer's autoloader resolves a class to its file based on
 
 \begin{lstlisting}
 namespace App\Services;
-
 use App\Models\Notification;
 use Illuminate\Support\Facades\Http;
-use Carbon\Carbon as Date;   // alias
+use Carbon\Carbon as Date; // alias
 use function Laravel\Prompts\text;
 \end{lstlisting}
 
@@ -400,6 +541,7 @@ $this->expectException(TypeError::class);
 expect($result)->toBe(0)->not->toBeNull();
 \end{lstlisting}
 
+\newpage
 \noindent In addition, PHPUnit mocks (\q{createMock}) and \q{Mockery} declare expectations to
 ensure that some other methods were called (or not) during the test execution:
 
@@ -412,8 +554,11 @@ $proxy->expects($this->once())
   ->willReturn('var sesid = "abc";');
 $proxy->expects($this->never())->method('decode');
 
-$html = $proxy->boot('https://example.com/ch/chmain.php');
-$this->assertSame('abc', ListenStream::sessionIdFrom($html));
+$html = $proxy->boot('https://.../ch/chmain.php');
+$this->assertSame(
+  'abc',
+  ListenStream::sessionIdFrom($html)
+);
 
 // Mockery: the same expectations in a fluent way
 $proxy = Mockery::mock(AppProxyProvider::class);
