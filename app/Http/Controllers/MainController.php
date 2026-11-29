@@ -53,6 +53,7 @@ final class MainController extends Controller
             'cgi/arena_marathon.php' => fn($html) => redirect('/cgi/arena_marathon.php'),
             "id='ArenaText'" => fn($html) => redirect('/cgi/arena.php'),
             'lottogame.jpg' => fn($html) => $this->disabled($html),
+            'ldk_roulette.jpg' => fn($html) => $this->disabled($html),
             'id="LocTable"' => fn($html) => view('main_location', $this->locationParser->onLocation($html)),
             'travel_start.php' => fn($html) => $this->map($html),
             'cssLocImage' => fn($html) => $this->place($html),
