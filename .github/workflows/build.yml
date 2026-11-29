@@ -30,7 +30,8 @@ jobs:
             build_path: build
             asset_extension: .aab
             asset_content_type: application/gzip
-          - os: macos-latest
+          # Xcode 27 (iOS 27 SDK) ships only on the Xcode-based `xcode-27` image; macos-latest tops out at Xcode 26.x
+          - os: xcode-27
             target: iOS
             build_path: build
             asset_extension: .ipa
@@ -141,36 +142,24 @@ jobs:
           cp "$APK_PATH" "$GITHUB_WORKSPACE/fantasyland_Android.aab"
 
 # iOS
-      - name: Setup Xcode (iOS/macOS)
-        if: matrix.target == 'iOS' || matrix.target == 'macOS'
+      # App Store Connect requires iOS 27 SDK builds starting April 2027 (ITMS-90725)
+      - name: Select latest Xcode and verify iOS SDK
+        if: matrix.target == 'iOS'
         run: |
-          # List available Xcode versions
-          echo "Available Xcode versions:"
-          ls -la /Applications/ | grep -i xcode
-          # Try to use Xcode 26+ first (prioritize newest)
-          if [ -d "/Applications/Xcode_26.3.app" ]; then
-            echo "Using Xcode 26.3"
-            sudo xcode-select -s /Applications/Xcode_26.3.app/Contents/Developer
-          elif [ -d "/Applications/Xcode_26.2.app" ]; then
-            echo "Using Xcode 26.2"
-            sudo xcode-select -s /Applications/Xcode_26.2.app/Contents/Developer
-          elif [ -d "/Applications/Xcode_26.1.1.app" ]; then
-            echo "Using Xcode 26.1.1"
-            sudo xcode-select -s /Applications/Xcode_26.1.1.app/Contents/Developer
-          elif [ -d "/Applications/Xcode_26.0.1.app" ]; then
-            echo "Using Xcode 26.0.1"
-            sudo xcode-select -s /Applications/Xcode_26.0.1.app/Contents/Developer
-          elif [ -d "/Applications/Xcode_26.0.app" ]; then
-            echo "Using Xcode 26.0"
-            sudo xcode-select -s /Applications/Xcode_26.0.app/Contents/Developer
-          else
-            echo "Warning: No Xcode 26+ found, using default"
-            sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+          LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -z "$LATEST_XCODE" ]; then
+            echo "::error::No Xcode installation found on the runner"
+            exit 1
           fi
-
-          # Show current Xcode version
-          echo "Selected Xcode version:"
-          xcrun xcodebuild -version
+          sudo xcode-select -s "$LATEST_XCODE/Contents/Developer"
+          xcodebuild -version
+          IOS_SDK_VERSION=$(xcrun --sdk iphoneos --show-sdk-version)
+          IOS_SDK_MAJOR=${IOS_SDK_VERSION%%.*}
+          if [ "$IOS_SDK_MAJOR" -lt 27 ]; then
+            echo "::error::iOS 27 SDK or later is required; selected SDK is $IOS_SDK_VERSION"
+            exit 1
+          fi
+          echo "Building with iOS SDK $IOS_SDK_VERSION"
 
       - name: Setup iOS Platform
         if: matrix.target == 'iOS'
@@ -186,14 +175,6 @@ jobs:
           echo "iOS SDKs:"
           xcrun xcodebuild -showsdks | grep -i ios
 
-          # Check if iOS 26+ SDK is available
-          if xcrun xcodebuild -showsdks | grep -q "iphoneos2[6-9]\|iphoneos[3-9][0-9]"; then
-            echo "✅ iOS 26+ SDK found"
-          else
-            echo "❌ Warning: iOS 26+ SDK not found, build will use available SDK"
-            echo "Available iOS SDKs:"
-            xcrun xcodebuild -showsdks | grep iphoneos
-          fi
 
       - name: Setup iOS signing credentials
         if: matrix.target == 'iOS'
