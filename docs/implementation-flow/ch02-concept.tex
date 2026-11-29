@@ -1,20 +1,19 @@
 % Copyright 2026 The terCAD team. All rights reserved.
 % Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
-Few mobile projects start from scratch. Most grow on top of something that already works, such
-as a website, a back-office system, or in our case, a browser game that has cultivated its
-community over many years. The challenge is not to invent new rules, but rather to carry the
-existing experience over to a pocket-sized device without breaking what players already know and
-love.
+In most cases, mobile projects are not initiated from a state of complete development. Most of
+these systems are built on top of existing infrastructure, such as a website, a back-office
+system, or in our case, a browser game that has been developed over many years. The objective
+is not to devise novel regulations, but rather to translate the extant experience into a
+pocket-sized device without compromising the elements that players have come to appreciate.
 
-\paragraph{Project Assumption} Liga of Heroes (\href{https://fantasyland.ru}{fantasyland.ru}) is
-played in a desktop browser. Its pages are designed for wide screens and mice with frames, small
-tables, pop-up windows, and hover hints. The text is encoded in Windows-1251, and the entire
-game state (the hero, the location, and the fight) is stored on the server. Meanwhile, players
-spend their day with phones in their hands. They want to make a move on the map, respond in the
-chat, or check a fight while away from a computer. The assumption is simple: \emph{A native
-client that keeps the game rules on the server but adapts its interface to a touchscreen will
-allow players to stay in the game wherever they are}.
+\paragraph{Project Assumption} League of Heroes
+(\href{https://fantasyland.ru}{fantasyland.ru}) is played in a desktop browser. Its pages are
+designed for wide screens and mice with frames, small tables, pop-up windows, and hover hints.
+Meanwhile, players spend their day with phones in their hands. They want to make a move on the
+map, respond in the chat, or check a fight while away from a computer. The assumption is
+simple: \emph{A native client that keeps the game rules on the server but adapts its interface
+to a touchscreen will allow players to stay in the game wherever they are}.
 
 \begin{figure}[h]
   \centering
@@ -43,16 +42,14 @@ the game server. It must adhere to a few principles.
   other page is shown as is, with fixed links and images, so the player is never stuck at a
   missing screen.
 
-  \item \textbf{Thumb-friendly navigation} -- the main sections (Profile, Home, Chat, Forum) are
-  placed into a native tab bar at the bottom of the screen, while the content is drawn in a
+  \item \textbf{Thumb-friendly navigation} -- the main sections (Profile, Home, Chat, Forum)
+  are placed into a native tab bar at the bottom of the screen, while the content is drawn in a
   WebView above it.
 
   \item \textbf{Staying informed} -- chat messages and system events are delivered in the
   background and shown as toasts, and the screen is kept awake while the game is open.
 
-  \item \textbf{Marketplace compliance} -- the client adds what stores demand from social
-  applications: age assurance with parental restrictions, and account deletion from within the
-  application.
+  \item \textbf{Marketplace compliance} is achieved by adding features that meet the store's requirements for social applications. These features include age verification with parental restrictions and the ability to delete accounts within the application.
 \end{itemize}
 
 \noindent The heart of the concept is \emph{URL mirroring}. The application registers the same
@@ -76,9 +73,9 @@ Route::post('/{any}',
     ->where('any', '.*');
 \end{lstlisting}
 
-\noindent Each request then travels through the same pipeline: a controller calls the game server
-via \q{AppProxyProvider} (cURL with a cookie jar kept in the local storage), a parser extracts
-the needed data from the received HTML, and a Blade template renders a mobile page:
+\noindent Each request then travels through the same pipeline: a controller calls the game
+server via \q{AppProxyProvider} (cURL with a cookie jar kept in the local storage), a parser
+extracts the needed data from the received HTML, and a Blade template renders a mobile page:
 
 \begin{figure}[h]
   \centering
@@ -107,85 +104,149 @@ the needed data from the received HTML, and a Blade template renders a mobile pa
 \subsection{Choosing NativePHP}
 \markboth{Conceptualizing}{Choosing NativePHP}
 
-The nature of the task defines the necessary tools. Our application primarily converts one HTML
-file into another. It sends forms, stores cookies, converts encodings, and extracts data using
-regular expressions. These are daily routines for PHP, which has processed web pages since its
-first release. Here's why NativePHP fits this concept especially well:
+The nature of the task determines the necessary tools. Our application's primary function is
+to convert one HTML file into another. This system is designed for the efficient processing of
+various data-related tasks, including the sending of forms, the storage of cookies, the
+conversion of encodings, and the extraction of data using regular expressions. These are the
+standard daily routines for PHP, which has been processing web pages since its initial
+release.
 
 \begin{itemize}
-  \item \textbf{No intermediate server} -- PHP runs on the device itself, so requests go from the
-  player's phone directly to the game server. We don't need to host, scale, and pay for a proxy,
-  and players' credentials and cookies never leave their devices.
+  \item There is no need for an intermediate server because PHP runs on the device itself.
+  This means that requests go directly from the player's phone to the game server. It is not
+  necessary to host, scale, and pay for a proxy, and players' credentials and cookies never
+  leave their devices.
 
-  \item \textbf{No cross-origin limits} -- a JavaScript client inside a WebView (Cordova,
-  Capacitor) cannot read responses from \q{fantasyland.ru} unless the server allows it by CORS
-  headers, which we don't control. The embedded PHP makes plain HTTP calls with cURL and has no
-  such restriction.
+  \item There are no cross-origin limits in place. A JavaScript client embedded within a
+  WebView (Cordova, Capacitor) is unable to access responses from "fantasyland.ru" unless the
+  server permits it via CORS headers. However, we do not have control over these headers. The
+  embedded PHP makes plain HTTP calls with cURL and is not subject to any such restrictions.
 
-  \item \textbf{Familiar stack} -- routing, middleware, validation, queues, cache, and tests are
+  \item Familiar stack -- routing, middleware, validation, queues, cache, and tests are
   the same as in any Laravel project (\cref{laravel}). Unparsed pages are passed to the WebView
   with minimal fixes, which lets the client grow screen by screen.
 
-  \item \textbf{Native where it matters} -- the tab bar, toasts, and keeping the screen awake
-  are provided by the native layer (\cref{nativephp}), while the rest of the interface stays in
-  HTML and CSS.
+  \item The tab bar, toasts, and screen wake-up functions are provided by the native layer
+  (\cref{nativephp}). The rest of the interface is written in HTML and CSS.
 
-  \item \textbf{One codebase, two platforms} -- the same PHP code is packaged for Android and
-  iOS.
+  \item The same PHP code is packaged for both Android and iOS, allowing for a single codebase
+  across two platforms.
 \end{itemize}
 
-\noindent Alternatives were also considered. One option would be to create a wrapper around the
-original website to maintain the desktop layout. A hosted Laravel proxy with a thin mobile
-client would also work, but it would centralize all players' traffic and credentials on our
-server. Using Flutter, Kotlin, or Swift would require rewriting all parsers in another language
-(twice, in the case of separate native applications).
+\noindent Alternatives were also considered. One possible solution would be to create a wrapper
+around the original website in order to maintain the desktop layout. A hosted Laravel proxy
+with a thin mobile client would also be a viable solution; however, it would centralize all
+players' traffic and credentials on our server. The use of Flutter, Kotlin, or Swift would
+necessitate the rewriting of all parsers in a different language (double the effort, in the
+case of separate native applications).
 
 
-\newpage
 \subsection{Weighing Pros and Cons}
 \markboth{Conceptualizing}{Weighing Pros and Cons}
 
-No technology is a silver bullet, and NativePHP brings its own trade-offs:
+No technology is a silver bullet. NativePHP effectively addresses the primary issues
+associated with our concept, such as on-device parsing, cross-origin resource sharing (CORS)
+limitations, and the absence of a dedicated backend. However, it also introduces trade-offs
+that can impact aspects such as development, distribution, and support. To ensure a fair
+comparison, both sides are evaluated based on the same criteria, and each drawback is
+accompanied by the corresponding management strategy.
 
 \begin{table}[!ht]
   \centering
   \footnotesize
-  \begin{tabularx}{\textwidth}{|X|X|}
+  \begin{tabularx}{\textwidth}{|p{0.2\textwidth}|X|X|}
     \hline
-    \textbf{Pros} & \textbf{Cons} \\
+    \textbf{Aspect} & \textbf{Pros} & \textbf{Cons} \\
     \hline
+    Skills &
     PHP and Laravel knowledge is reused; there's no need to learn Kotlin, Swift, or Dart &
-    The bundle is heavy: the PHP runtime, Laravel, and \q{vendor} are packed into the build
-    (our release \q{.aab} is about 68 MB) \\
+    Native issues still require reading Kotlin / Swift and Gradle / Xcode logs \\
     \hline
-    One codebase for Android and iOS, with web-based interface that is already familiar &
-    PHP sources are shipped as they are; Android minification and obfuscation apply only to the
-    Kotlin/Java part, so secrets must be removed from the bundle \\
+    Codebase &
+    One codebase for Android and iOS; existing parsers and an HTML interface are reused &
+    Two native shells are generated per build, and their quirks differ between platforms \\
     \hline
-    Works without own backend: the logic runs on the device &
-    The first launch extracts the Laravel archive into the storage, and each WebView request
-    boots the framework again \\
+    Infra\-structure &
+    No own backend: logic runs on the device, and credentials never leave it &
+    Every device talks to the game server directly, so changes of its HTML affect all players
+    at once \\
     \hline
-    Native elements and device APIs are available through Laravel facades &
-    The ecosystem is young: there are fewer plugins, and breaking changes between major
-    versions are expected \\
+    Size &
+    -- &
+    The PHP runtime, Laravel, and \q{vendor} are packed into the build (our release \q{.aab} is
+    about 68 MB) \\
     \hline
-    Laravel testing (PHPUnit, Pest, fakes) covers most of the code without a device &
-    Debugging spans three layers (PHP, WebView, Kotlin/Swift), and we had to patch the native
-    project during the first startup \\
+    Perfor\-mance &
+    Requests are handled in-process, without network hops to a proxy &
+    The first launch extracts the Laravel archive, and each WebView request boots the framework
+    again \\
     \hline
+    Security &
     Open-source (MIT) core with an explicit plugin allow-list &
-    Precompiled PHP binaries target \q{arm64-v8a}, so \q{x86\_64} emulators can't run builds,
-    and iOS still requires macOS with Xcode \\
+    PHP sources are shipped as they are; minification and obfuscation apply only to the
+    Kotlin / Java part \\
+    \hline
+    Ecosystem &
+    Native elements and device APIs are exposed as Laravel facades; plugins are Composer
+    packages &
+    The ecosystem is young: fewer plugins, and breaking changes between major versions \\
+    \hline
+    Testing &
+    Laravel testing (PHPUnit, Pest, fakes) covers most of the code without a device &
+    Native behavior (WebView, bridge, permissions) is verified only on emulators or phones \\
+    \hline
+    Debugging &
+    WebView is inspected by Chrome DevTools / Safari; logs are read by \q{native:tail} &
+    Issues span three layers (PHP, WebView, Kotlin / Swift); we had to patch the native project
+    during the first startup \\
+    \hline
+    Platforms &
+    Android and iOS from the same sources &
+    Precompiled PHP binaries target \q{arm64-v8a}, so \q{x86\_64} emulators can't run builds;
+    iOS requires macOS with Xcode \\
     \hline
   \end{tabularx}
   \caption{Pros and cons of NativePHP for the project}
   \label{tbl:concept-pros-cons}
 \end{table}
 
-\noindent For our concept, the advantages outweigh the drawbacks. The application is a thin
-adapter on top of an existing web service. The hard part is parsing and adapting HTML, not
-drawing complex animations or processing heavy graphics. The size of the bundle is the cost of
-the embedded runtime. The young ecosystem is balanced by our ability to fix or extend the native
-layer ourselves. In the following chapters, we will prepare the environment, solve the initial
-startup issues, and transform this concept into a functioning application.
+\paragraph{Mitigating Drawbacks} Most of the cons do not block the project, but they shape
+the way it is built:
+
+\begin{itemize}
+  \item \textbf{Bundle size} -- temporary data (sessions, cache, logs) is removed before
+  packaging by \q{cleanup\_exclude\_files} in \q{config/nativephp.php}, and only compiled
+  assets are shipped. The remaining size is comparable to an average game client in the
+  stores.
+
+  \item \textbf{Shipped sources} -- the application keeps no secrets: there are no API keys,
+  the player's credentials are entered at runtime and stored in the secure storage, and the
+  game server remains the only authority.
+
+  \item \textbf{Startup and request cost} -- the WebView renders lightweight mobile
+  templates instead of the original pages, and the archive extraction happens only after
+  installation or an update.
+
+  \item \textbf{Changes on the game server} -- parsers are covered by unit tests with HTML
+  samples, and any unknown page falls back to the generic controller instead of failing.
+
+  \item \textbf{Young ecosystem} -- versions are pinned in \q{composer.lock}, upgrades are made
+  deliberately, and missing native features are added by own plugins (\cref{nativephp}).
+
+  \item \textbf{Platform limits} -- ARM-based emulators (or physical devices) are used for
+  Android, and iOS builds are made on macOS or by a CI service with macOS runners.
+\end{itemize}
+
+\noindent NativePHP is not recommended for applications with heavy graphics or animations (e.
+g., real-time games, AR, video editing), products that require staying below strict size
+limits (e.g., instant apps, markets with expensive traffic), code that must be protected from
+reverse engineering, or teams without PHP experience.
+
+After careful consideration, it has been determined that the advantages of our concept
+outweigh the drawbacks. The application is a thin adapter that sits on top of an existing web
+service. The primary challenge lies in parsing and adapting HTML, rather than drawing complex
+animations or processing substantial graphics. The bundle size corresponds to the price of the
+embedded runtime. The sources are not proprietary, and the ecosystem is balanced by our
+ability to fix or extend the native layer ourselves. In the following chapters, we will
+prepare the environment, address the initial startup issues, and transform this concept into a
+functioning application.
