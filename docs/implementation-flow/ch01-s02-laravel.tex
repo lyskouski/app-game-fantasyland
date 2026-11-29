@@ -11,10 +11,11 @@ database access, authentication, caching, queues, scheduling, and testing. The f
 based on convention over configuration. This means that most features work without any setup,
 while every part can be replaced or extended when needed.
 
-\paragraph{Request Lifecycle} Every request enters through \q{public/index.php}, which boots the
-application from \q{bootstrap/app.php}. The HTTP kernel passes the request through a pipeline of
-middleware. The router matches the request to a controller (or closure), and the returned value
-is converted into a response. This cycle repeats for each request on a server.
+\paragraph{Request Lifecycle.} Every request enters through \q{public/index.php}, which boots
+the application from \q{bootstrap/app.php}. The HTTP kernel passes the request through a
+pipeline of middleware. The router matches the request to a controller (or closure), and the
+returned value is converted into a response. This cycle is repeated for each request on a
+server.
 
 \paragraph{Service Container} is the core of the framework that manages class dependencies and
 performs dependency injection. Classes declared as arguments of constructors and methods are
@@ -87,14 +88,33 @@ Route::middleware('auth')->prefix('admin')->group(
   });
 \end{lstlisting}
 
-\noindent Middleware filters requests before (and after) they reach a controller. Since Laravel
-11, they are registered in \q{bootstrap/app.php}:
+\noindent Middleware is a class that intercepts a request on its way to a controller: it can
+pass it further (\q{\$next(\$request)}), stop it with its own response (a redirect, an error
+page), or modify the response on the way back. Since Laravel 11 the whole application (routes,
+middleware, exception handling) is configured in a single \q{bootstrap/app.php}. The
+\q{web}-group used below is applied to every route from \q{routes/web.php}, so appending a
+class to it activates the check for all pages at once:
 
 \begin{lstlisting}
-->withMiddleware(function (Middleware $middleware): void {
-  $middleware->web([HotfixForPostAction::class, EnsureAgeAssurance::class]);
-})
+return Application::configure(
+    basePath: dirname(__DIR__))
+  ->withRouting(web: __DIR__.'/../routes/web.php')
+  ->withMiddleware(function (Middleware $middleware){
+    // Executed in the listed order for each request
+    $middleware->web(append: [
+      HotfixForPostAction::class,
+      EnsureAgeAssurance::class,
+    ]);
+    // Short name to attach per route:
+    //  ->middleware('age')
+    $middleware->alias(
+        ['age' => EnsureAgeAssurance::class]);
+  })
+  ->create();
 \end{lstlisting}
+
+\noindent The registered \q{EnsureAgeAssurance} skips exempt paths, redirects visitors who have
+not declared their age, and blocks minors with the HTTP 403 status:
 
 \begin{lstlisting}
 class EnsureAgeAssurance
@@ -156,28 +176,140 @@ a redirect (\q{redirect('/login')}), or JSON (\q{response()->json(\$data)}).
 
 \subsubsection{Templating with Blade}
 
-Blade is a templating engine compiled into plain PHP and cached. It supports layouts,
-components, and directives:
+Blade is Laravel's templating engine: an HTML file with the \q{.blade.php}-extension, enriched
+by echo-tags (\q{\{\{ \}\}}) and directives (\q{@name}). Templates are stored in
+\q{resources/views}, and the dot notation maps a name to a path: \q{view('forum.topic', \$arr)}
+renders \q{resources/views/forum/topic.blade.php}, where each key of \q{\$arr} becomes a
+variable. On the first call, a template is compiled into plain PHP and cached in
+\q{storage/framework/views}; it is recompiled only when the source changes, so Blade adds no
+runtime overhead.
+
+\paragraph{Output} \q{\{\{ \$value \}\}} prints a value escaped by \q{htmlspecialchars} (a
+protection against XSS), \q{\{!! \$html !!\}} prints it as is (only for trusted content),
+\q{\{\{-- ... --\}\}} is a comment that never reaches the browser, and \q{@\{\{ ... \}\}} keeps
+the braces untouched for JavaScript frameworks:
 
 \begin{lstlisting}[language=HTML]
-{{-- resources/views/topics.blade.php (example) --}}
-@extends('layouts.app')
-
-@section('content')
-  <h1>{{ $title }}</h1>  {{-- escaped output --}}
-  {!! $html !!}           {{-- raw output --}}
-  @forelse ($topics as $topic)
-    <x-topic-item :topic="$topic" />
-  @empty
-    <p>No topics yet</p>
-  @endforelse
-  @if ($isGuest) @include('partials.login') @endif
-@endsection
+<h1>{{ $title }}</h1>
+<p>{{ $user->name ?? 'Guest' }}</p>
+{!! $topic->html !!}
+{{-- Passing PHP data to JavaScript --}}
+<script>const hero = @json($hero);</script>
 \end{lstlisting}
 
-\noindent Anonymous components are placed into \q{resources/views/components} and called by
-\q{<x-name>}-tag, while \q{@csrf}, \q{@auth}, \q{@env}, and \q{@vite} cover common needs
-(security token, authorization, environment checks, and assets bundled by Vite).
+\paragraph{Control Structures} Directives mirror PHP statements, but end with an explicit
+\q{@end...}-tag. Inside loops, the \q{\$loop}-variable exposes the iteration state (\q{index},
+\q{iteration}, \q{first}, \q{last}, \q{count}, \q{parent} for nested loops):
+
+\begin{lstlisting}[language=HTML]
+@if ($hp <= 0)
+  <span>dead</span>
+@elseif ($hp < 30)
+  <span>wounded</span>
+@else
+  <span>healthy</span>
+@endif
+
+{{-- foreach + fallback for an empty list --}}
+@forelse ($topics as $topic)
+  <li @class(['odd' => $loop->odd])>
+    {{ $loop->iteration }}. {{ $topic->title }}
+  </li>
+@empty
+  <li>No topics yet</li>
+@endforelse
+
+@php $total = count($topics); @endphp
+\end{lstlisting}
+
+\noindent A layout describes a shared page skeleton (header, menu, scripts) with
+named placeholders: \q{@yield} outputs a section, and \q{@stack} collects fragments pushed by
+child templates. A page inherits it by \q{@extends} and fills placeholders by \q{@section}:
+
+\begin{lstlisting}[language=HTML]
+{{-- resources/views/layouts/app.blade.php --}}
+<html>
+<head>
+  <title>@yield('title', 'Fantasy Land')</title>
+  @vite(['resources/css/app.css'])
+  @stack('scripts')
+</head>
+<body>
+  @include('partials.menu')
+  <main>@yield('content')</main>
+</body>
+</html>
+\end{lstlisting}
+
+\begin{lstlisting}[language=HTML]
+{{-- resources/views/forum/topic.blade.php --}}
+@extends('layouts.app')
+
+@section('title', $topic->title)
+
+@section('content')
+  <h1>{{ $topic->title }}</h1>
+  @include('partials.post', ['post' => $topic->first])
+@endsection
+
+@push('scripts')
+  <script src="/js/forum.js"></script>
+@endpush
+\end{lstlisting}
+
+\noindent \q{@include} inserts another template and shares current variables with it (extra
+ones are passed by an array), while \q{@includeIf} and \q{@includeWhen} add conditions.
+
+\paragraph{Components} are reusable fragments called as HTML tags with the \q{x-}-prefix.
+Anonymous components are files in \q{resources/views/components}
+(\q{components/topic-item.blade.php} becomes \q{<x-topic-item>}). \q{@props} declares accepted
+attributes with defaults, \q{\$slot} receives the inner content, named slots
+(\q{<x-slot:name>}) fill additional areas, and \q{\$attributes} keeps the rest of the passed
+attributes (as \q{class} or \q{id}):
+
+\begin{lstlisting}[language=HTML]
+<!-- resources/views/components/topic-item.blade.php -->
+@props(['topic', 'pinned' => false])
+
+<li {{ $attributes->merge(['class' => 'topic']) }}>
+  @if ($pinned) <b>*</b> @endif
+  <a href="{{ route('topic', $topic->id) }}">
+    {{ $topic->title }}
+  </a>
+  <small>{{ $slot }}</small>
+</li>
+\end{lstlisting}
+
+\begin{lstlisting}[language=HTML]
+<x-topic-item :topic="$topic" pinned class="hot">
+  {{ $topic->replies }} replies
+</x-topic-item>
+\end{lstlisting}
+
+\noindent When a component needs logic (queries, computed values), a class-based component
+is generated by \q{php artisan make:component} as a pair of a class in
+\q{app/View/Components} and a template.
+
+Helpers cover frequent needs of web forms and pages:
+
+\begin{itemize}
+  \item \q{@csrf} -- hidden field with a token that protects forms from cross-site request
+  forgery (required for every \q{POST}-form of the \q{web}-group);
+  \item \q{@error('field')} -- shows a validation message for a specific input;
+  \item \q{@auth} and \q{@guest} -- render content depending on the authentication state;
+  \item \q{@env('local')} -- renders content only for a specific environment;
+  \item \q{@vite} -- includes CSS and JavaScript bundled by Vite (with hot reload in
+  development and hashed file names in production).
+\end{itemize}
+
+\begin{lstlisting}[language=HTML]
+<form method="POST" action="/cgi/forum.php">
+  @csrf
+  <input name="title" value="{{ old('title') }}">
+  @error('title') <span>{{ $message }}</span> @enderror
+  <button>Send</button>
+</form>
+\end{lstlisting}
 
 
 \subsubsection{Persisting Data}
@@ -254,8 +386,9 @@ $response->json('data'); // decoded value
 
 \subsubsection{Processing in Background}
 
-Jobs move long or repeating operations out of the request lifecycle. They are dispatched into a
-queue (database, Redis, SQS, or \q{sync}) and processed by a worker (\q{php artisan queue:work}):
+Jobs are responsible for moving long or repeating operations out of the request lifecycle. The
+items are dispatched into a queue, which can be a database, Redis, SQS, or \q{sync}. They are
+then processed by a worker using the \q{php artisan queue:work} command:
 
 \begin{lstlisting}
 class ListenStream implements ShouldQueue
@@ -310,7 +443,6 @@ class StreamListen extends Command
       $this->info('Listener stopped');
       return self::SUCCESS;
     }
-
     $sessionId = $this->argument('session');
     if ($sessionId === null) {
       $url = $this->option('url') ?? Defines::URL;
@@ -318,12 +450,10 @@ class StreamListen extends Command
         ->boot(rtrim($url, '/') . '/ch/chmain.php');
       $sessionId = ListenStream::sessionIdFrom($htm);
     }
-
     if ($sessionId === '') {
       $this->error('Session id is not found');
       return self::FAILURE;
     }
-
     ListenStream::start($sessionId);
     $this->info("Listening to session {$sessionId}");
     return self::SUCCESS;
@@ -348,10 +478,10 @@ $ php artisan app:stream-listen --help
 \subsubsection{Securing Application}
 
 Laravel covers common security concerns by default: CSRF tokens for forms (\q{@csrf}), escaped
-output in Blade, parameter binding in queries (protection from SQL injections), password hashing
-(\q{Hash::make()}), and encryption by the application key (\q{APP\_KEY}). Authorization is
-controlled by gates and policies (\q{Gate::allows('update', \$post)}), and rate limiting
-by \q{RateLimiter}-facade or \q{throttle}-middleware.
+output in Blade, parameter binding in queries (protection from SQL injections), password
+hashing (\q{Hash::make()}), and encryption by the application key (\q{APP\_KEY}).
+Authorization is controlled by gates and policies (\q{Gate::allows('update', \$post)}), and
+rate limiting by \q{RateLimiter}-facade or \q{throttle}-middleware.
 
 
 \subsubsection{Asserting in Tests}
@@ -366,9 +496,8 @@ class NotificationChannelTest extends TestCase
   // reset the database state for each test
   use RefreshDatabase;
 
-  public function test_social_restrictions_are_preserved(): void
+  public function test_social_restrictions(): void
   {
-    // Facades can be mocked
     Dialog::shouldReceive('toast')->twice();
 
     ListenStream::processScript('a("blocked","player",15,15,2,1,54);', false);
