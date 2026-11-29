@@ -4,22 +4,25 @@
 \subsection{NativePHP}
 \markboth{Bootcamping}{NativePHP} \label{nativephp}
 
-NativePHP is an open-source project that converts Laravel applications into native ones. Created
-by Marcel Pociot and Simon Hamp, it was presented at Laracon US 2023 for desktop applications
-(on top of Electron). Later, the nativephp/mobile package (maintained by Simon Hamp and Shane
-Rosenthal) brought the same concept to iOS and Android. Rather than rewriting an application in
-Swift or Kotlin, NativePHP packs the PHP interpreter, Laravel code, and dependencies into a
-native shell. It also provides access to device capabilities, such as the camera, biometrics,
-notifications, and secure storage, through familiar Laravel facades.
+NativePHP is an open-source project that facilitates the conversion of Laravel applications
+into native ones. Created by Marcel Pociot and Simon Hamp, it was presented at Laracon US 2023
+for desktop applications (on top of Electron). Later, the nativephp/mobile package (maintained
+by Simon Hamp and Shane Rosenthal) brought the same concept to iOS and Android. Rather than
+rewriting an application in Swift or Kotlin, NativePHP packs the PHP interpreter, Laravel
+code, and dependencies into a native shell. It also provides access to device capabilities,
+such as the camera, biometrics, notifications, and secure storage, through familiar Laravel
+facades.
 
-\paragraph{Embedded Runtime} PHP is compiled as a shared library (Embed SAPI, thread-safe mode)
+Embedded Runtime PHP is compiled as a shared library (Embed SAPI, thread-safe mode)
 and loaded by a native host. On Android, it is Kotlin with Jetpack Compose, and on iOS, it is
-Swift with SwiftUI. During startup, the Laravel bundle (shipped as an archive within the
-application) is extracted into the application storage. Meanwhile, sessions, the cache, logs,
-and the SQLite database are kept in a separate persistent directory that survives application
-updates. No network server is involved; requests are passed directly to PHP in the same process.
+Swift with SwiftUI. During the startup process, the Laravel bundle is extracted into the
+application storage. The bundle is shipped as an archive within the application.
 
-\paragraph{Rendering Modes} NativePHP offers two ways to draw an interface:
+Meanwhile, sessions, the cache, logs, and the SQLite database are stored in a separate,
+persistent directory that remains intact during application updates. It is important to note
+that no network server is involved. Requests are passed directly to PHP in the same process.
+
+NativePHP offers two ways to draw an interface:
 
 \begin{itemize}
   \item WebView mode (\emph{request / response}) -- every tap or form submission boots PHP,
@@ -32,176 +35,448 @@ updates. No network server is involved; requests are passed directly to PHP in t
   its state, and the screen is re-rendered.
 \end{itemize}
 
-\paragraph{Bridge} connects PHP with the native layer in both directions. PHP calls native
-functions, such as showing a toast, reading a secure value, or taking a photo, and the native
-side reports the results as Laravel events, such as \q{PhotoTaken}, \q{ButtonPressed}, or
-\q{Completed}. Plugins deliver platform-specific features and are regular Composer packages with
-Kotlin and Swift sources.
+\noindent The difference is visible on a simple counter. In WebView mode, each tap is a new
+request with a fresh PHP state, so the value must be restored from a session (or a database)
+and the whole page is rendered again:
 
-
-\subsubsection{Installing Framework}
-
-NativePHP requires PHP 8.3+ (our project uses 8.4), Composer, Node.js, and native toolchains:
-Android Studio (SDK and emulator) for Android, and Xcode (macOS only) for iOS. It's installed
-into an existing Laravel application:
-
-\begin{lstlisting}[language=terminal]
-$ composer require nativephp/mobile
-$ php artisan native:install
-$ npm run build # compile front-end assets (Vite)
-$ php artisan native:run android
+\begin{lstlisting}
+// WebView: POST /counter -> controller -> HTML page
+public function increment(Request $request): View
+{
+  $count = $request->session()->increment('count');
+  return view('counter', ['count' => $count]);
+}
 \end{lstlisting}
 
-\noindent The application identity is defined in \q{.env}-file and mapped by
-\q{config/nativephp.php}:
+\noindent In Native UI mode, the component object stays in memory between taps: the button
+emits the \q{increment}-event, PHP changes a property, and the screen is re-rendered without
+booting the application again:
 
-\begin{lstlisting}[language=terminal]
-NATIVEPHP_APP_ID=com.tercad.fantasyland
-NATIVEPHP_APP_VERSION=1.0.0
-NATIVEPHP_APP_VERSION_CODE=1
-NATIVEPHP_START_URL=/
-NATIVEPHP_DEVELOPMENT_TEAM=XXXXXXXXXX # Apple Team ID
+\begin{lstlisting}
+// Native UI: object lives until the screen is closed
+class Counter extends NativeComponent
+{
+  public int $count = 0; // kept between taps
+
+  public function increment(): void
+  {
+    $this->count++; // triggers re-render
+  }
+}
+// <native:button @press="increment">
+//   Count: {{ $count }}
+// </native:button>
 \end{lstlisting}
-
-\noindent Since the whole project is shipped to a device, the configuration also declares which
-\q{.env}-keys and files should be removed from the bundle (\q{cleanup\_env\_keys},
-\q{cleanup\_exclude\_files}), and Android build options (minimal SDK, minification, obfuscation).
 
 
 \subsubsection{Running and Debugging}
 
-The \q{native:*}-commands cover the daily development cycle:
+Unlike a web application, the code is not served by \q{php artisan serve}: it has to be
+packed into a native application, installed on a device (an emulator, a simulator, or a
+phone connected by USB), and started there. The \q{native:*}-commands of Artisan hide the
+platform toolchains (Gradle with \q{adb} for Android, \q{xcodebuild} for iOS) behind a
+single interface, so the daily cycle looks the same for both platforms.
+
+\paragraph{Starting a Target} An emulator (Android) or a simulator (iOS) is a virtual device
+created in Android Studio or Xcode. The commands below list the available targets and boot
+one of them; a real phone appears in the list once USB debugging (Android) or developer mode
+(iOS) is enabled:
 
 \begin{lstlisting}[language=terminal]
-# build, install, hot reload
-$ php artisan native:run ios --watch
-# start an emulator
+# all simulators, emulators, and connected phones
+$ php artisan native:devices
+# boot a virtual device
 $ php artisan native:emulator android
-# stream logs (Android app)
-$ php artisan native:tail
-# open Android Studio / Xcode
-$ php artisan native:open android
-# collect environment details
-$ php artisan native:debug
 \end{lstlisting}
 
-\noindent NativePHP enables WebView debugging in the native shells
-(\q{setWebContentsDebuggingEnabled} on Android, \q{isInspectable} on iOS), so the WebView
-content can be inspected by Chrome DevTools (\q{chrome://inspect}) for Android and Safari Web
-Inspector for iOS.
+\noindent The \q{native:run} process is designed to manage the entire software development
+lifecycle. It involves the integration of the Laravel project into the native project, the
+compression of the project into a bundle, the application build using the platform toolchain,
+the installation of the application, and the execution of the application on the designated
+target.
+
+The \q{--build}-option switches between \q{debug} (default, with debugging enabled),
+\q{release} (optimized build), and, for Android only, \q{profileable} (release-optimized,
+but measurable by profilers) and \q{bundle} (an Android App Bundle for Google Play).
+
+\noindent A full rebuild takes minutes, so for PHP-only changes the \q{--watch}-flag (or a
+separate \q{native:watch}-command for an already installed application) observes \q{app},
+\q{resources}, \q{routes}, \q{config}, and \q{public} directories
+(\q{hot\_reload.watch\_paths} in \q{config/nativephp.php}) and syncs changed files to the
+running application, which reloads the current screen. Changes in Composer dependencies,
+\q{.env}, or native plugins still require \q{native:run}:
+
+\begin{lstlisting}[language=terminal]
+$ php artisan native:run android --watch
+\end{lstlisting}
+
+\noindent PHP runs on the device, so the output of \q{dd()} or \q{dump()} is not visible in
+the terminal. Logs are stored in the application storage on the device. Several
+commands read them from the target:
+
+\begin{lstlisting}[language=terminal]
+# last 50 lines of storage/logs/laravel.log
+$ php artisan native:tail android
+# stream the log while using the app
+$ php artisan native:tail android --follow
+# crashes that happened before Laravel booted
+$ php artisan native:tail android --fatals
+# is the app installed / running, where are logs
+$ php artisan native:status android
+# save a screenshot of the running app
+$ php artisan native:screenshot android --out=shot.png
+\end{lstlisting}
+
+\noindent Therefore, writing to the log is the primary debugging tool for PHP code:
+
+\begin{lstlisting}
+Log::debug('Combat started', ['hero' => $hero->id]);
+\end{lstlisting}
+
+\noindent The native layer has its own logs, which are visible in Logcat (Android Studio) and
+in the Xcode console. They are needed when the application closes before PHP starts (missing
+extension, broken bundle, or a crash in a plugin's Kotlin / Swift code).
+
+In debug builds, NativePHP enables remote inspection of the embedded browser
+(\q{setWebContentsDebuggingEnabled} on Android, \q{isInspectable} on iOS).
+The page can be inspected exactly like in a desktop browser (DOM, CSS, JavaScript console,
+network requests): by Chrome DevTools at \q{chrome://inspect} for Android, and by Safari
+(menu "Develop", device name) for iOS.
 
 
 \subsubsection{Rendering in WebView}
 
-In the simplest case, our routes and controllers stay the same as for a web application, and a
-native screen just embeds them by \q{<native:webview>}-element:
+A WebView is a browser engine without an address bar, embedded into a native screen (Chromium
+WebView on Android, WKWebView on iOS). It allows reusing an existing web application as is:
+routes, controllers, Blade templates, CSS, and JavaScript stay the same, and only the "frame"
+around them becomes native. This is how our project was migrated -- the game pages are rendered
+in a WebView, while the navigation (tab bar) is native.
+
+The \q{<native:webview>}-element is placed in a Blade view of a native screen like any other
+element.
 
 \begin{lstlisting}[language=HTML]
 {{-- resources/views/native/home.blade.php --}}
 <native:webview php src="{{ $src }}" fullscreen />
 \end{lstlisting}
 
-\noindent The \q{php}-attribute indicates that the source is served by the embedded runtime, not
-a remote site.
+\begin{itemize}
+  \item \q{src} -- the page to load: an application route (\q{/cgi/forum\_rooms.php}) for the
+  \q{php}-mode, or a full URL for an external site;
+  \item \q{php} -- serves \q{src} by the embedded PHP runtime instead of the network (described
+  below); without it, the element is a sandbox for foreign content with JavaScript, DOM storage,
+  and file access disabled until enabled by \q{javascript} and \q{dom-storage};
+  \item \q{fullscreen} -- takes all available space and extends behind the safe areas (notch,
+  status bar).
+\end{itemize}
+
+
+\paragraph{Serving Requests} No HTTP server runs on the device. In the \q{php}-mode, the
+WebView opens pages on the \q{127.0.0.1} host (\q{http://127.0.0.1} on Android, a custom
+\q{php://127.0.0.1} scheme on iOS), and the native shell intercepts every request
+(\q{shouldInterceptRequest} on Android, \q{WKURLSchemeHandler} on iOS) before it reaches the
+network. The request (method, headers, cookies, body) is passed to PHP, Laravel handles it by
+the usual pipeline (middleware, routing, controller, view), and the returned HTML is handed
+back to the WebView as a response. Therefore, links, forms, redirects, and AJAX calls work
+without changes, assets are loaded from the application bundle, and the session cookie is
+shared with native screens. Links to external sites (any host other than \q{127.0.0.1}) are
+opened in the system browser.
+
+The PHP interpreter of a native screen is occupied with running its event loop for the entire
+lifetime of the screen. As a result, it is unable to respond to the WebView.
+Each WebView is associated with its own PHP context, which is a dedicated thread. This
+thread is initiated on the first request and processes requests sequentially in the
+traditional stateless manner. The thread is terminated when the WebView is no longer visible
+on the screen. Therefore, the \q{\$activeTab} component property is not visible to controllers
+inside the WebView. Data shared by both sides must be passed via the URL, the session, the
+cache, or the database.
+
+ The native component's functionality is restricted to its attributes. Specifically, when the
+ \q{src} attribute is changed, the WebView loads the new page. If the attribute remains
+ unchanged, no action is taken, regardless of the user's navigation within the WebView. Our
+ home screen displays a route and includes a counter that reloads the screen when the active
+ tab is pressed again:
+
+\begin{lstlisting}
+public function source(): string
+{
+  return match ($this->activeTab) {
+    self::TAB_HOME => '/cgi/no_combat.php',
+    self::TAB_FORUM => '/cgi/forum_rooms.php',
+    // ...
+  };
+}
+
+public function webviewSrc(): string
+{
+  // '?_r=2' makes 'src' different on every tab press
+  return $this->reload > 0
+    ? $this->source() . '?_r=' . $this->reload
+    : $this->source();
+}
+\end{lstlisting}
+
+\noindent Pages inside the WebView can still reach device features through the JavaScript
+bridge (\q{window.Native}) or by calling the same PHP facades in controllers, since they are
+executed by the embedded runtime as well.
 
 
 \subsubsection{Building Native Screens}
 
-A native screen is a \q{NativeComponent}, which is a PHP class with public properties
-representing state and methods representing actions. A Blade view describes the elements. The
-command \q{php artisan native:make Counter} generates both. Components are bound to URIs by
-\q{Route::native}, and a layout (\q{NativeLayout}) adds shared navigation, such as a tab bar:
+In a web application, a request is processed by a controller that returns HTML and disregards
+all additional information. A native screen operates in a distinct manner. It is an object
+that persists until the screen is closed and automatically updates its platform controls
+whenever its data is altered. This principle is analogous to that of Livewire components or
+React state. Each screen is composed of up to four distinct parts:
+
+\begin{itemize}
+  \item \textbf{Component} -- a PHP class extending \q{NativeComponent}, where public
+  properties hold the state (what is shown) and public methods are actions (what happens on
+  a tap);
+  \item \textbf{View} -- a Blade template that describes a tree of native elements
+  (\q{<native:column>}, \q{<native:button>}) instead of HTML;
+  \item \textbf{Route} -- \q{Route::native} binds a component to a URI, as \q{Route::get}
+  binds a controller;
+  \item \textbf{Layout} (optional) -- a \q{NativeLayout} class with navigation shared by a
+  group of screens (a tab bar, a top bar, a side menu).
+\end{itemize}
+
+\noindent The command \q{php artisan native:make Counter} generates the first two parts:
+\q{app/NativeComponents/Counter.php} and \q{resources/views/native/counter.blade.php}.
+
+\paragraph{Lifecycle} When the route is opened, NativePHP creates the component object and
+calls \q{mount()} once (route parameters, like \q{\{id\}}, are passed as its arguments). Then
+\q{render()} produces the element tree, which the native host turns into Jetpack Compose or
+SwiftUI views. A user action calls a component method, the method changes properties, and
+\q{render()} runs again automatically. The object is kept in memory until the screen is closed
+(\q{unmount()}).
+
+\paragraph{Component and View} A minimal screen with a counter and a text field shows how the
+two files are connected: the view reads properties as regular Blade variables, \q{@press} calls
+a method on a tap, and \q{native:model} keeps a property in sync with an input (two-way
+binding):
 
 \begin{lstlisting}
-// routes/web.php
-Route::nativeGroup(NavigationLayout::class, function () {
-  Route::native('/shell/home', HomeShell::class); (*@ \stopnumber @*)
-});
-
-// app/NativeComponents/HomeShell.php
-class HomeShell extends NativeComponent
+// app/NativeComponents/Counter.php
+class Counter extends NativeComponent
 {
-  public string $activeTab = 'home';
+  public int $count = 0;
+  public string $name = '';
 
-  public function mount(): void
+  public function mount(int $start = 0): void
   {
-    // plugin: srwiez/nativephp-mobile-screen
-    Screen::keepAwake();
+    $this->count = $start; // initial state
   }
 
-  public function showChat(): void
+  public function increment(): void
   {
-    // re-render on state change
-    $this->activeTab = 'chat';
+    $this->count++; // the screen is redrawn after it
   }
 
   public function render(): View
   {
-    return view('native.home',
-        ['src' => $this->source()]);
-  } (*@ \stopnumber @*)
-}
-
-// app/NativeComponents/NavigationLayout.php
-class NavigationLayout extends NativeLayout
-{
-  public function tabBar(NativeComponent $screen): ?TabBar
-  {
-    return (new TabBar)
-      ->dark()
-      ->add(Tab::action('Home', icon: 'home')->press('showHome'))
-      ->add(Tab::action('Chat', icon: 'chat_bubble')->press('showChat'));
+    // public properties are available in the view
+    return view('native.counter');
   }
 }
 \end{lstlisting}
 
-\noindent Elements are rendered by platform primitives: the core package provides layout and
-basic controls (\q{column}, \q{row}, \q{text}, \q{button}, \q{toggle}, \q{bottom-sheet}, etc.),
-and the \q{nativephp/mobile-ui}-package adds richer ones (\q{select}, \q{pager},
-\q{outlined-text-input}, \q{modal}, etc.). Layouts accept utility classes
-(\q{class="gap-2 p-4"}), controls are styled by a theme, and events are bound by \q{@press} and
-\q{native:model}:
-
-\newpage
 \begin{lstlisting}[language=HTML]
+{{-- resources/views/native/counter.blade.php --}}
 <native:column class="gap-2 p-4">
   <native:text :fontSize="24">
-    Count: {{ $count }}
+    {{ $name ?: 'Hero' }}: {{ $count }}
   </native:text>
-  <native:outlined-text-input label="Name" native:model.live="name" />
+  <native:outlined-text-input label="Name"
+    native:model.live="name" />
   <native:button variant="primary" @press="increment">
     Increment
   </native:button>
 </native:column>
 \end{lstlisting}
 
+\noindent Elements are rendered by platform primitives, not by a browser: the core package
+provides layout and basic controls (\q{column}, \q{row}, \q{stack}, \q{scroll-view},
+\q{text}, \q{image}, \q{button}, \q{toggle}, \q{bottom-sheet}, etc.), and the
+\q{nativephp/mobile-ui}-package adds richer ones (\q{select}, \q{pager},
+\q{outlined-text-input}, \q{modal}, \q{webview}, etc.). Layout elements accept
+Tailwind-like utility classes (\q{class="gap-2 p-4"}), which are translated into native
+paddings and spacings, while controls follow the platform design language: Material Design on
+Android and Apple's Human Interface Guidelines on iOS (Liquid Glass since iOS 26).
+
+\paragraph{Routes and Navigation} Native routes are declared in \q{routes/web.php} next to the
+regular ones. A component moves between screens by \q{navigate()} (push a new screen),
+\q{replace()} (swap the current one), and \q{back()}:
+
+\begin{lstlisting}
+Route::native('/counter/{start}', Counter::class);
+// inside any component method
+$this->navigate('/counter/5'); // mount(start: 5)
+$this->back();
+\end{lstlisting}
+
+\noindent Screens of one group usually share navigation. A layout is declared once
+by \q{Route::nativeGroup}, and its methods (\q{tabBar}, \q{navBar}, \q{bottomBar}) receive the
+current screen, so the bar can reflect its state. A tap on a tab calls the method with the
+given name on that screen.
+
+\begin{lstlisting}
+// routes/web.php
+Route::nativeGroup(NavigationLayout::class, function () {
+  Route::native('/shell/home', HomeShell::class);(*@ \stopnumber @*)
+});
+
+// app/NativeComponents/NavigationLayout.php
+class NavigationLayout extends NativeLayout
+{
+  public function tabBar(NativeComponent $screen): ?TabBar
+  {
+    $tab = $screen->activeTab;
+    return (new TabBar)
+      ->dark()
+      ->add(Tab::action('Home', icon: 'home')
+        ->press('showHome') // HomeShell::showHome()
+        ->active($tab === 'home'))
+      ->add(Tab::action('Chat', icon: 'chat_bubble')
+        ->press('showChat')
+        ->active($tab === 'chat'));
+  }(*@ \stopnumber @*)
+}
+
+// app/NativeComponents/HomeShell.php
+class HomeShell extends NativeComponent
+{
+  public string $activeTab = 'home';
+  public function mount() { /* ... */ }
+
+  public function showHome(): void
+  {
+    $this->activeTab = 'home';
+  }
+
+  public function showChat(): void
+  {
+    $this->activeTab = 'chat';
+  }
+
+  public function render(): View
+  {
+    return view(
+      'native.home',
+      ['src' => $this->activeTab]
+    );
+  }
+}
+\end{lstlisting}
+
 
 \subsubsection{Managing Component State}
 
-Attributes fine-tune the behavior of components and their methods:
+A native screen's state is defined by its public properties. The data is stored in the memory
+of the component object between interactions. It is available in the view as Blade variables.
+Every change made by a method leads to a new render. Private and protected properties are
+maintained in a secure state, ensuring they remain invisible to both the view and bindings. As
+the object exists only while the screen is open, any data that must survive closing the screen
+or restarting the application must be saved to the database, the cache, or \q{SecureStorage}.
 
-\begin{itemize}
-  \item \q{\#[Computed]} -- memoizes a method result per render frame (\q{\$this->revenue});
-  \item \q{\#[Locked]} -- prevents a property from being changed by two-way bindings (\q{native:model});
-  \item \q{\#[Lazy]} -- shows a placeholder while a slow \q{mount()} is executed;
-  \item \q{\#[Poll]} -- re-runs a method periodically;
-  \item \q{\#[On]} and \q{\#[OnNative]} -- listen for application and device events.
-\end{itemize}
+Without extra effort, such a model has several pitfalls: an expensive query placed in
+\q{render()} is executed on every tap, any property can be overwritten from the UI by a binding,
+a slow \q{mount()} freezes the navigation, and the screen knows nothing about changes that happen
+outside of it. PHP attributes from the \q{Native\textbackslash Mobile\textbackslash Attributes}
+-namespace solve these problems declaratively.
+
+\paragraph{Computed Values} \q{\#[Computed]} turns a method into a read-only property: it is
+accessed as \q{\$this->stats} (both in PHP and in the view), executed at most once per render
+frame, and memoized. With \q{persist: true}, the result survives subsequent renders until a bound
+property changes or the value is reset by \q{unset(\$this->stats)}.
+
+\paragraph{Protected Properties} \q{native:model} writes user input directly into a property.
+\q{\#[Locked]} forbids that for identifiers and ownership keys (an attempt throws
+\q{LockedPropertyException}), while component methods can still change the value.
+
+\paragraph{Slow Initialization} \q{\#[Lazy]} on a class shows a placeholder immediately (an
+activity indicator by default, or the result of an overridden \q{placeholder()}) and renders the
+real screen once \q{mount()} is finished.
 
 \begin{lstlisting}
 #[Lazy]
 class Profile extends NativeComponent
 {
-
   #[Locked]
   public int $heroId;
 
+  // slow work is hidden by Lazy
+  public function mount(int $id): void { ... }
   #[Computed(persist: true)]
   public function stats(): array
   {
     return Hero::find($this->heroId)->stats();
   }
+
+  protected function placeholder(): View
+  {
+    return view('native.profile-skeleton');
+  }
 }
+\end{lstlisting}
+
+\paragraph{Periodic Updates} \q{\#[Poll(ms)]} on a method calls it every \q{ms} milliseconds and
+re-renders the screen; on a class it only re-renders (e.g., for a timer or a relative time
+label). Intervals are approximate, and the attribute may be repeated for different cadences:
+
+\begin{lstlisting}
+#[Poll(5000)] // fetch every 5 seconds
+public function refresh(): void
+{
+  $this->mssg = Message::latest()->take(20)->get();
+}
+\end{lstlisting}
+
+\paragraph{Reacting to Events} \q{\#[On]} subscribes a method to an event. For device events
+(camera, scanner, biometrics, system state), the event class is passed, and its public
+properties are bound to method parameters by name; the optional \q{when}-filter limits calls to
+specific values. The older \q{\#[OnNative]} does the same, but depends on Livewire:
+
+\begin{lstlisting}
+#[On(PhotoTaken::class)]
+public function photoTaken(string $path): void
+{ /* ... re-rendered after the call */ }
+
+#[On(ThermalStateChanged::class,
+  when: ['state' => ThermalState::Critical])]
+public function tooHot(): void
+{
+  $this->animations = false;
+}
+\end{lstlisting}
+
+\paragraph{Nested Components} A screen can be split into child components, which are used in
+the view as tags (\q{OrderRow} becomes \q{<native:order-row>}). Data goes down as attributes
+(\q{:order="\$o"}), which fill public properties of the child, and notifications go up by
+\q{\$this->emit('order-shipped', ...)}: the event is handled either by an
+\q{@order-shipped}-attribute on the tag or by an \q{\#[On('order-shipped')]}-method of any
+parent. In long lists, \q{\#[Memo]} on the child class skips re-rendering rows whose properties
+have not changed (only for children that read nothing except their own properties):
+
+\begin{lstlisting}
+#[Memo]
+class OrderRow extends NativeComponent
+{
+  public array $order = [];
+
+  public function ship(): void
+  {
+    $this->emit('order-shipped',
+      id: $this->order['id']);
+  }
+}
+\end{lstlisting}
+
+\begin{lstlisting}[language=HTML]
+@foreach ($orders as $o)
+  <native:order-row :order="$o"
+    @order-shipped="markShipped({{ $o['id'] }})" />
+@endforeach
 \end{lstlisting}
 
 
@@ -214,8 +489,10 @@ Device APIs are exposed as facades in the \q{Native\textbackslash Mobile\textbac
 use Native\Mobile\Facades\{Camera, Device, Dialog, Haptics, SecureStorage};
 
 Dialog::toast('New message received');
-Dialog::alert('Exit', 'Leave the fight?', ['Yes', 'No']);
-Dialog::share('Fantasyland', 'Join me!', 'https://fantasyland.ru');
+Dialog::alert('Exit', 'Leave the fight?',
+  ['Yes', 'No']);
+Dialog::share('Fantasyland', 'Join me!',
+  'https://fantasyland.ru');
 Haptics::vibrate();
 Device::getBatteryInfo();
 
@@ -245,9 +522,7 @@ the behavior per platform and theme.
 
 \subsubsection{Running in Background}
 
-Laravel queues and the scheduler also work on the device, so jobs, such as our chat listener,
-are dispatched in the usual way. For heavy computations within a native screen, \q{AsyncTask}
-executes a static closure on a separate PHP thread and returns the result to the component:
+Laravel queues and the scheduler are also operational on the device, ensuring that tasks such as our chat listener are dispatched in the standard manner. For heavy computations within a native screen, \q{AsyncTask} executes a static closure on a separate PHP thread and returns the result to the component:
 
 \begin{lstlisting}
 public function generateReport(): void
@@ -266,70 +541,179 @@ public function generateReport(): void
 
 \subsubsection{Extending by Plugins}
 
-Plugins are Composer packages with PHP facades and native (Kotlin/Swift) implementations. For
-security reasons, only the plugins listed in \q{NativeServiceProvider::plugins()} are compiled
-into a build. This prevents transitive dependencies from registering themselves silently:
+The core package covers common device features (camera, dialogs, biometrics, secure storage,
+etc.), but any other platform API, such as keeping the screen awake or changing its brightness,
+requires native code. A plugin delivers such code as a regular Composer package (of the
+\q{nativephp-plugin}-type) that contains both sides of the bridge: a PHP API for the
+application and Kotlin / Swift implementations that are compiled into the native shells.
+
+As an example, the \q{srwiez/nativephp-mobile-screen}-plugin shows a typical layout:
+
+\begin{lstlisting}[language=terminal]
+nativephp-mobile-screen/
+  composer.json          # "type": "nativephp-plugin"
+  nativephp.json         # manifest for the build
+  src/
+    ScreenServiceProvider.php
+    Screen.php           # PHP implementation
+    Facades/Screen.php   # Screen::keepAwake()
+    Events/BrightnessChanged.php
+  resources/
+    android/MobileScreenFunctions.kt
+    ios/MobileScreenFunctions.swift
+    js/mobileScreen.js   # client for WebView pages
+\end{lstlisting}
+
+\paragraph{Calling Native Code} The PHP side does not know anything about Kotlin or Swift. It
+calls a named \emph{bridge function} by \q{nativephp\_call()} with JSON parameters and decodes
+the JSON result. The function is missing outside of the mobile runtime (e.g., in tests or in a
+browser), so plugins check it first and return a neutral value:
+
+\begin{lstlisting}
+// src/Screen.php
+public function keepAwake(bool $enabled = true): bool
+{
+  if (!function_exists('nativephp_call')) {
+    return false; // not on a device
+  }
+  $result = nativephp_call('MobileScreen.KeepAwake',
+    json_encode(['enabled' => $enabled]));
+  return json_decode($result)->enabled ?? false;
+}
+\end{lstlisting}
+
+\noindent The manifest maps each bridge function name to a class on every platform. During the
+build, NativePHP registers these classes in the native projects, so the name is resolved to
+the right implementation at runtime:
+
+\begin{lstlisting}
+// nativephp.json
+{
+  "namespace": "MobileScreen",
+  "bridge_functions": [{
+    "name": "MobileScreen.KeepAwake",
+    "android": "com.srwiez.plugins.mobilescreen
+                .MobileScreenFunctions.KeepAwake",
+    "ios": "MobileScreenFunctions.KeepAwake"
+  }],
+  "events": ["SRWieZ\\...\\BrightnessChanged"]
+}
+\end{lstlisting}
+
+\noindent On each platform, the class implements the \q{BridgeFunction}-interface: it receives
+the decoded parameters as a map, calls the platform API (UI changes have to be done on the main
+thread), and returns a map that is encoded back to JSON:
+
+\begin{lstlisting}
+// resources/android/MobileScreenFunctions.kt
+class KeepAwake(private val activity: FragmentActivity)
+  : BridgeFunction {
+  override fun execute(parameters: Map<String, Any>)
+    : Map<String, Any> {
+    val enabled = parameters["enabled"] as? Boolean ?: true
+    activity.runOnUiThread {
+      activity.window.addFlags(
+        WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+    return BridgeResponse.success(mapOf("enabled" to enabled))
+  }
+}
+\end{lstlisting}
+
+\newpage
+\begin{lstlisting}
+// resources/ios/MobileScreenFunctions.swift
+class KeepAwake: BridgeFunction {
+  func execute(parameters: [String: Any]) throws
+    -> [String: Any] {
+    let enabled = parameters["enabled"] as? Bool ?? true
+    DispatchQueue.main.sync {
+      UIApplication.shared.isIdleTimerDisabled = enabled
+    }
+    return BridgeResponse.success(data: ["enabled": enabled])
+  }
+}
+\end{lstlisting}
+
+\noindent A bridge call is synchronous, meaning that results that appear later (e.g., a
+changed brightness, a scanned code, a finished payment) are delivered as events.
+The native code dispatches an event by its PHP class name with a JSON payload
+(\q{NativeActionCoordinator.dispatchEvent} on Android). NativePHP then converts it into a
+standard Laravel event, which components receive by the \q{\#[On]}-attribute:
+
+\begin{lstlisting}
+#[On(BrightnessChanged::class)]
+public function brightnessChanged(float $level): void
+{
+  $this->brightness = $level;
+}
+\end{lstlisting}
+
+\paragraph{Platform Requirements} Besides functions and events, the manifest describes what the
+native projects need: minimal OS versions, Android permissions, activities, services, and
+Gradle dependencies, iOS \q{Info.plist}-entries (e.g., permission descriptions), Swift packages,
+and CocoaPods. They are merged into the generated Android Studio and Xcode projects on build,
+so the application itself never edits native files. Hooks (\q{pre\_compile}, \q{post\_compile},
+\q{copy\_assets}, \q{post\_build}) run Artisan commands at the corresponding build stages, for
+example, to copy model files or SDK binaries.
+
+\paragraph{Installing} A plugin is installed by Composer, but it is compiled into a build only
+after being explicitly allowed in \q{NativeServiceProvider::plugins()}. This protects from
+transitive dependencies that could otherwise bring native code (and permissions) silently:
 
 \begin{lstlisting}[language=terminal]
 $ composer require srwiez/nativephp-mobile-screen
+# create app/Providers/NativeServiceProvider.php
 $ php artisan vendor:publish --tag=nativephp-plugins-provider
 $ php artisan native:plugin:register srwiez/nativephp-mobile-screen
+# show installed and enabled plugins
 $ php artisan native:plugin:list
 \end{lstlisting}
 
 \begin{lstlisting}
+// app/Providers/NativeServiceProvider.php
 public function plugins(): array
 {
   return [
     \Native\Mobile\UI\NativeUIServiceProvider::class,
-    \SRWieZ\NativePHP\Mobile\Screen\ScreenServiceProvider::class,
+    // ...
   ];
 }
 \end{lstlisting}
 
-\noindent Own plugins are scaffolded by \q{native:plugin:create} and checked by
-\q{native:plugin:validate}.
-
-
-\subsubsection{Packaging for Stores}
-
-Release builds are signed and packaged into an Android App Bundle (\q{.aab}) or an iOS archive (\q{.ipa}):
+\paragraph{Creating Own Plugins} \q{native:plugin:create} scaffolds a package with all the
+parts above (manifest, service provider, facade, Kotlin and Swift classes, tests), and
+\q{native:plugin:make-hook} adds a build hook. Before publishing, \q{native:plugin:validate}
+checks the manifest, the referenced native classes, and the hooks. During development, a local
+plugin is connected by a Composer \q{path}-repository:
 
 \begin{lstlisting}[language=terminal]
-# bump version: 1.0.0 -> 1.0.1
-$ php artisan native:release patch
-# generate a keystore
-$ php artisan native:credentials android
-$ php artisan native:package android --build-type=bundle --keystore=release.jks --key-alias=fantasyland
-$ php artisan native:package ios --export-method=app-store
-$ php artisan native:check-build-number
+$ php artisan native:plugin:create acme/plugin-vibration
+$ composer config repositories.vibration path ../plugin-vibration
+$ composer require acme/plugin-vibration
+$ php artisan native:plugin:validate ../plugin-vibration
 \end{lstlisting}
-
-\noindent The result is uploaded to Google Play Console, App Store Connect (TestFlight), or
-alternative stores, as we'll discover in the distribution chapters.
 
 
 \subsubsection{Asserting in Tests}
 
 Native components are tested without a device: \q{Native::test()} mounts a component, simulates
-user actions, and checks the rendered tree, while \q{Native::fakeBridge()} replaces responses of
-native calls:
+user actions, and checks the rendered tree, while \q{Native::fakeBridge()} replaces responses
+of native calls:
 
 \begin{lstlisting}
 use Native\Mobile\Testing\Native;
-
 Native::test(HomeShell::class)
   ->call('showChat')
   ->assertSet('activeTab', 'chat')
   ->assertElement('webview');
-
-Native::fakeBridge()->respondTo('Geolocation.GetCurrentPosition', [
-  'latitude' => 55.75, 'longitude' => 37.61,
-]);
-
-Native::visit('/shell/home')->assertScreen(HomeShell::class);
+Native::fakeBridge()->respondTo(
+  'Geolocation.GetCurrentPosition',
+  [
+    'latitude' => 55.75,
+    'longitude' => 37.61,
+  ]
+);
+Native::visit('/shell/home')
+    ->assertScreen(HomeShell::class);
 \end{lstlisting}
-
-\noindent Pest tests for screens are generated by \q{php artisan native:make-test}, and
-\q{AsyncTask::fake()} verifies dispatched background tasks (\q{assertDispatched},
-\q{assertDispatchedTimes}).
