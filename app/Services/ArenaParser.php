@@ -81,10 +81,12 @@ class ArenaParser extends UserParser
         } elseif (preg_match('/отозвать свою заявку.*?DoAct\(\\\\?[\'"]([^\'"\\\\]+)\\\\?[\'"]\)/su', $html, $matches)) {
             $decline = $matches[1];
         }
+        $create = str_contains($html, "class='selectControl'")
+            || (bool)preg_match('/подать заявку.*?DoAct\(\\\\?[\'"]a=1\\\\?[\'"]\)/su', $html);
         return [
             'accept' => $accept,
             'decline' => $decline,
-            'create' => str_contains($html, "class='selectControl'"),
+            'create' => $create,
         ];
     }
 
@@ -276,6 +278,31 @@ class ArenaParser extends UserParser
         return [
             'about' => $about,
             'step' => $step,
+        ];
+    }
+
+    public function getMarathonGroup(string $html, string $w): array {
+        $groups = [];
+        preg_match_all(
+            '~<TABLE\b[^>]*\bclass\s*=\s*[\'"]?table[\'"]?[^>]*>.*?</TABLE>~isu',
+            $html,
+            $matches
+        );
+        foreach ($matches[0] as $segment) {
+            $members = $this->extractMembers($segment, $w);
+            if (empty($members)) {
+                continue;
+            }
+            $groups[] = [
+                'opponents' => $members,
+                'even' => $this->extractStatus($segment),
+                'attack' => $this->extractAttackAction($segment),
+            ];
+        }
+        return [
+            ...$this->getMarathonSingle($html),
+            ...$this->getArenaActions($html),
+            'groups' => $groups,
         ];
     }
 }

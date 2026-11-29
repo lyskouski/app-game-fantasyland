@@ -42,10 +42,10 @@ final class ArenaMarathonController extends ArenaController
                 $data['captcha'] = $this->captcha(time());
                 $arena = $parser->getMarathonSingle($html);
                 return view('arena_marathon_ring', [...$data, ...$arena]);
-            //case 2: // Group
-            //    $w = $this->get('cgi/w.JS', []);
-            //    $group = $parser->getGroupGroups($html, $w);
-            //    return view('arena_group', [...$data, ...$group]);
+            case 2: // Group
+                $w = $this->get('cgi/w.JS', []);
+                $group = $parser->getMarathonGroup($html, $w);
+                return view('arena_marathon_group', [...$data, ...$group]);
             case 5: // Train
                 $data['captcha'] = $this->captcha(time());
                 $arena = $parser->train($html);
