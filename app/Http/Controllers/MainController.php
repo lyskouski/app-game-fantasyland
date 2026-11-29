@@ -52,6 +52,7 @@ final class MainController extends Controller
             "action='v_trade_search.php'" => fn($html) => $this->marketplace($html),
             'cgi/arena_marathon.php' => fn($html) => redirect('/cgi/arena_marathon.php'),
             "id='ArenaText'" => fn($html) => redirect('/cgi/arena.php'),
+            'lottogame.jpg' => fn($html) => $this->disabled($html),
             'id="LocTable"' => fn($html) => view('main_location', $this->locationParser->onLocation($html)),
             'travel_start.php' => fn($html) => $this->map($html),
             'cssLocImage' => fn($html) => $this->place($html),
@@ -60,7 +61,11 @@ final class MainController extends Controller
         ];
     }
 
-    protected function marketplace($html) {
+    protected function disabled($html = null) {
+        return view('disabled', $this->locationParser->onPlace($html));
+    }
+
+    protected function marketplace(string $html) {
         $data = $this->locationParser->onPlace($html);
         $data['tab'] = session()->pull('tab', 'tent');
         $store = new StoreParser();
@@ -78,7 +83,7 @@ final class MainController extends Controller
         return view('main_marketplace', $data);
     }
 
-    protected function place($html = null) {
+    protected function place(string $html = '') {
         $data = $this->locationParser->onPlace($html);
         $data['tab'] = session()->pull('tab', 'buy');
         if (preg_match("/v_trade_load_shop\.php\?sid=(\d+)/", $html, $matches)) {
@@ -94,7 +99,7 @@ final class MainController extends Controller
         return view('main_place', $data);
     }
 
-    public function map($html = '') {
+    public function map(string $html = '') {
         $post = request()->post();
         if (!empty($post)) {
             $html = $this->post('cgi/travel_start.php', [], $post);
@@ -105,7 +110,7 @@ final class MainController extends Controller
         return view('main_map', $this->locationParser->onMap($html));
     }
 
-    public function mapStop() {
+    public function mapStop(string $html = '') {
         $html = $this->get('cgi/travel_stop.php', []);
         Notification::addIfExists($html);
         return $this->index();
