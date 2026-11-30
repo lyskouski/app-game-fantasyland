@@ -151,64 +151,71 @@ that can impact aspects such as development, distribution, and support. To ensur
 comparison, both sides are evaluated based on the same criteria, and each drawback is
 accompanied by the corresponding management strategy.
 
-\begin{table}[!ht]
-  \centering
-  \footnotesize
-  \begin{tabularx}{\textwidth}{|p{0.2\textwidth}|X|X|}
-    \hline
-    \textbf{Aspect} & \textbf{Pros} & \textbf{Cons} \\
-    \hline
-    Skills &
-    PHP and Laravel knowledge is reused; there's no need to learn Kotlin, Swift, or Dart &
-    Native issues still require reading Kotlin / Swift and Gradle / Xcode logs \\
-    \hline
-    Codebase &
-    One codebase for Android and iOS; existing parsers and an HTML interface are reused &
-    Two native shells are generated per build, and their quirks differ between platforms \\
-    \hline
-    Infra\-structure &
-    No own backend: logic runs on the device, and credentials never leave it &
-    Every device talks to the game server directly, so changes of its HTML affect all players
-    at once \\
-    \hline
-    Size &
-    -- &
-    The PHP runtime, Laravel, and \q{vendor} are packed into the build (our release \q{.aab} is
-    about 68 MB) \\
-    \hline
-    Perfor\-mance &
-    Requests are handled in-process, without network hops to a proxy &
-    The first launch extracts the Laravel archive, and each WebView request boots the framework
-    again \\
-    \hline
-    Security &
-    Open-source (MIT) core with an explicit plugin allow-list &
-    PHP sources are shipped as they are; minification and obfuscation apply only to the
-    Kotlin / Java part \\
-    \hline
-    Ecosystem &
-    Native elements and device APIs are exposed as Laravel facades; plugins are Composer
-    packages &
-    The ecosystem is young: fewer plugins, and breaking changes between major versions \\
-    \hline
-    Testing &
-    Laravel testing (PHPUnit, Pest, fakes) covers most of the code without a device &
-    Native behavior (WebView, bridge, permissions) is verified only on emulators or phones \\
-    \hline
-    Debugging &
-    WebView is inspected by Chrome DevTools / Safari; logs are read by \q{native:tail} &
-    Issues span three layers (PHP, WebView, Kotlin / Swift); we had to patch the native project
-    during the first startup \\
-    \hline
-    Platforms &
-    Android and iOS from the same sources &
-    Precompiled PHP binaries target \q{arm64-v8a}, so \q{x86\_64} emulators can't run builds;
-    iOS requires macOS with Xcode \\
-    \hline
-  \end{tabularx}
-  \caption{Pros and cons of NativePHP for the project}
-  \label{tbl:concept-pros-cons}
-\end{table}
+\paragraph{Skills} The primary benefit of NativePHP for our team is that it allows us to
+leverage our existing PHP and Laravel expertise. This eliminates the need to learn new
+programming languages like Kotlin, Swift, or Dart before starting the development process.
+However, the native layer remains present. In the event of an issue arising in the PHP
+environment, it is essential to identify the root of the problem by examining the Kotlin or
+Swift code, as well as the Gradle or Xcode logs. A fundamental understanding of these tools is
+therefore paramount.
+
+\paragraph{Codebase} Android and iOS applications are built from a single codebase. The
+existing parsers and HTML interface are reused instead of being rewritten. Furthermore, each
+build generates two native shells (an Android and an Xcode project), and their behaviour is
+not always consistent. It is important to note that a solution that is effective on one
+platform may not necessarily be applicable to another.
+
+\paragraph{Infrastructure} The application does not require a backend system. All logic is
+executed on the device itself, and the player's credentials remain securely on the device at
+all times. Therefore, there is no requirement for servers to be paid for, nor for user data to
+be protected. However, it should be noted that all devices communicate directly with the game
+server. When the game changes its HTML, all players are affected simultaneously. The only way
+to rectify this issue is to release a new version of the application.
+
+\paragraph{Size} There is no real advantage here. The PHP runtime, Laravel, and the whole
+\q{vendor}-folder are packed into the build, so even a small application is large: our release
+\q{.aab}-file is about 68 MB.
+
+\paragraph{Performance} Requests are handled inside the application's own process, without
+network round trips to a proxy server. As a result, the response time depends mostly on the
+game server. However, it should be noted that there are two costs specific to NativePHP.
+Following installation or an update, the first launch of the application results in the
+Laravel archive being unpacked, which has a noticeable impact on performance. In addition,
+each request from the WebView initiates a new instance of the Laravel framework, as is typical
+of a traditional PHP application without caching mechanisms.
+
+\paragraph{Security} The core of NativePHP is open source (MIT license), meaning its behaviour
+can be reviewed at any time. Native plugins are enabled only through an explicit allow-list.
+At the same time, PHP sources are shipped in the application in their original form.
+Minification and obfuscation only apply to the Kotlin/Java part. It is imperative that the
+build is unpacked in such a way that the PHP code is readable by all, as it must not contain
+any secrets.
+
+\paragraph{Ecosystem} In the context of a Laravel project, native elements and device APIs are
+exposed as Laravel facades, and plugins are installed as standard Composer packages, ensuring
+seamless integration and a user-friendly experience. The ecosystem is still in its early
+stages of development. There are currently fewer plugins available than for Flutter or React
+Native, and major versions often introduce significant changes, so each upgrade must be
+planned as a separate task.
+
+\paragraph{Testing} The majority of the code (parsers, services, controllers, middleware) is
+covered by standard Laravel testing tools (PHPUnit, Pest, fakes) and can be run in seconds
+without the need for a device. It should be noted that native behaviour, such as the WebView
+(the bridge between PHP and native code), or permissions, is only verified on emulators or
+real phones. This process is slower and more difficult to automate.
+
+\paragraph{Debugging} The WebView can be inspected using Chrome DevTools (Android) or Safari
+(iOS). Laravel logs are streamed from the device using the php artisan native:tail command.
+Nevertheless, issues may arise from any of three layers (PHP, WebView or Kotlin/Swift), and it
+may not always be clear where to look for a solution. The initial startup process necessitated
+adjustments to the environment, the native project configuration, and the Laravel code (refer
+to the notes in the subsequent chapter for further details).
+
+\paragraph{Platforms} Both Android and iOS are built from the same sources. However, it should
+be noted that the precompiled PHP binaries target only ARM64-V8A. As a result, the standard
+x86\_64 architecture is not supported. It is not possible to run the build on an Android
+emulator on a PC. A real device is required for testing purposes. In addition, iOS builds
+require macOS with Xcode.
 
 \paragraph{Mitigating Drawbacks} Most of the cons do not block the project, but they shape
 the way it is built:
