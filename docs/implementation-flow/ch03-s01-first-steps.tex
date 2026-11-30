@@ -34,9 +34,9 @@ $ sudo update-alternatives --set php /usr/bin/php8.4
 
 \noindent Android Studio is downloaded from
 \href{https://developer.android.com/studio}{https://developer.android.com/studio}. After the
-initial wizard, the SDK Manager (Tools $\rightarrow$ SDK Manager) installs an SDK Platform and
-SDK Tools. Then the terminal has to know where the SDK and JDK are located. It's the most
-frequent reason for the first failed build:
+initial wizard, the SDK Manager (Tools $\rightarrow$ SDK Manager) is used to install an SDK
+Platform and SDK Tools. Then, the terminal needs to know where the SDK and JDK are located.
+This is the most frequent reason for a failed first build.
 
 \begin{lstlisting}[language=terminal]
 $ echo 'export ANDROID_HOME=$HOME/Android/Sdk' >> ~/.bashrc
@@ -48,17 +48,17 @@ $ adb devices
 \end{lstlisting}
 
 \noindent For macOS, the default SDK location is \q{\$HOME/Library/Android/sdk}, and
-\q{JAVA\_HOME} can be set by \q{\$(/usr/libexec/java\_home -v 17)}.
+\q{JAVA\_HOME} can be taken by \q{\$(/usr/libexec/java\_home -v 17)}.
 
 
 \subsection{Installing Packages}
 \markboth{Prototyping}{Installing Packages}
 
-There are two ways to start with NativePHP. One option is to generate a new application from the
-starter kit, which already contains NativePHP and its UI components.
+There are two ways to start with NativePHP. One option is to generate a new application from
+the starter kit, which already contains NativePHP and its UI components.
 
 \begin{lstlisting}[language=terminal]
-$ laravel new fantasyland --using=nativephp/mobile-starter --no-node
+$ laravel new app_name --using=nativephp/mobile-starter --no-node
 \end{lstlisting}
 
 \noindent Let's start our project as a regular Laravel application and add NativePHP on top of
@@ -114,50 +114,32 @@ next reinstallation. That's why our repository stores such fixes in a separate
 \q{\_patches}-folder.
 
 
-\subsection{Starting Application}
-\markboth{Prototyping}{Starting Application}
-
-Before moving on to the device, it's worth checking that the Laravel part works at all. The same
-application can be opened in a desktop browser:
-
-\begin{lstlisting}[language=terminal]
-$ php artisan serve
-   INFO  Server running on [http://127.0.0.1:8000].
-\end{lstlisting}
-
-\noindent It's a quick way to iterate on routes, controllers, and Blade templates. However, the
-browser doesn't have the native layer. The tab bar, toasts, and other features are only executed
-inside the mobile shell.
-
-
 \subsection{Running on Emulator}
 \markboth{Prototyping}{Running on Emulator}
 
-A virtual device is created in Android Studio (Device Manager $\rightarrow$ Create Virtual
-Device). After that, NativePHP can list and start emulators, build the application, and install
-it:
+In order to create a virtual device, please open Android Studio and select Device Manager,
+then click on the option to Create Virtual Device. Following this, NativePHP is able to list
+and start emulators, build the application, and install it:
 
 \begin{lstlisting}[language=terminal]
 $ php artisan native:emulator android
 $ php artisan native:run android
 # rebuild, install, and push further changes
 $ php artisan native:run android --watch
-# stream Laravel logs from the Android application
-$ php artisan native:tail
 \end{lstlisting}
 
-\noindent The \q{--watch}-option (as well as a separate \q{native:watch}-command) pushes changed
-files from the folders listed in \q{config/nativephp.php} (\q{hot\_reload.watch\_paths}) and
-reloads the current screen. For iOS, the same commands are executed with the \q{ios}-argument on
-macOS, and the build is launched in the simulator.
+\noindent The \q{--watch}-option (as well as a separate \q{native:watch}-command) pushes
+changed files from the folders listed in \q{config/nativephp.php}
+(\q{hot\_reload.watch\_paths}) and reloads the current screen. For iOS, the same commands are
+executed with the \q{ios}-argument on macOS, and the build is launched in the simulator.
 
-\paragraph{Remarks} A first run rarely goes smoothly. Here are the problems that appeared on our
-way, with their solutions:
+\paragraph{Remarks} First runs are often a subject to complications. Here are the problems that
+appeared on our way, with their solutions:
 
 \begin{itemize}
   \item \textbf{SDK location is not found}. Gradle failed with "\emph{sdk.dir property in
-  local.properties file. Problem: Set with empty value}". The \q{ANDROID\_HOME}-variable was not
-  exported in the current shell. Exporting it (see above) and, if needed, setting
+  local.properties file. Problem: Set with empty value}". The \q{ANDROID\_HOME}-variable was
+  not exported in the current shell. Exporting it (see above) and, if needed, setting
   \q{sdk.dir=/home/<user>/Android/Sdk} in \q{nativephp/android/local.properties} solves it.
 
   \item \textbf{No matching ABIs}. The installation into the emulator failed with
@@ -168,30 +150,43 @@ way, with their solutions:
   on a real device (with enabled USB debugging, \q{adb devices} lists it), while an Apple
   silicon Mac runs ARM64 emulators natively.
 
-  \item \textbf{Laravel bundle is not extracted}. The application started with "\emph{Failed
-  opening required '.../android/native.php'}". The Android shell didn't extract the archive into
-  the storage. We had to patch \q{LaravelEnvironment.kt} with three fixes:
-  (1) Changed from \q{context.getDir("storage", Context.MODE\_PRIVATE)} to \q{File(context.
-  dataDir, "app\_storage")} to correctly use the app's data directory, (2) refactored the unzip
-  function to stream directly from ZIP to disk instead of loading entire files into memory
-  (which could fail with large bundles), and (3) modified the extraction
-  to continue even when the version can't be read, as long as Laravel hasn't been extracted yet.
-  Since the \q{nativephp}-directory is regenerated, such a fix is lost on reinstallation, so
-  it's worth reporting it upstream.
+  \item \textbf{Laravel files are missing on the device}. The build reported success, but the
+  application crashed on start with "\emph{Failed opening required '.../app\_storage/laravel/
+  vendor/nativephp/mobile/bootstrap/android/native.php'}". How it works: during the build,
+  NativePHP packs the whole Laravel project (including \q{vendor}) into
+  \q{laravel\_bundle.zip} inside the APK, and on the first launch the Android shell unpacks it
+  into the application's storage. The error means that the entry file of NativePHP wasn't
+  there, i.e. the bundle was incomplete.
+
+  The first attempt was to patch the Android shell (\q{LaravelEnvironment.kt}) that unpacks the
+  archive. But such a patch lives in the \q{nativephp}-directory and disappears with the next
+  \q{native:install}. The real cause was the environment, not NativePHP: the archive tools
+  were missing. So, the durable fix was to:
+
+  \begin{enumerate}
+    \item install \q{php-zip} and the \q{zip}/\q{unzip}-utilities (see the installation step
+    above), which are used by Composer to unpack packages and by NativePHP to build the bundle;
+    \item restart from a clean Laravel skeleton instead of the copied starter project, then
+    reinstall dependencies and NativePHP (\q{composer install},
+    \q{php artisan native:install}).
+  \end{enumerate}
+
+  After that, \q{native:run} produced a complete bundle without any changes in the Android
+  code.
 
   \item \textbf{Request is null}. Laravel failed during the boot with
   "\emph{UrlGenerator::\_\_construct(): Argument \#2 (\$request) must be of type
-  Illuminate\textbackslash Http\textbackslash Request, null given}". The trace pointed to
-  \q{URL::forceHttps()} in \q{AppServiceProvider::boot()}, which was added by the starter
-  template.  On a device, requests don't come through a web server, and the URL generator can't
-  be created at that stage. The first attempt was to call it only in production
-  (\q{if (\$this->app->isProduction())}), but, in the end, the call was removed: the embedded
-  runtime doesn't need HTTPS redirects at all.
+  Illuminate\textbackslash Http\textbackslash Request, null given}". The trace indicated a
+  reference to \q{URL::forceHttps()} in \q{AppServiceProvider::boot()}, a function that was
+  included as part of the starter template. It is important to note that on a device, requests
+  do not go through a web server. As a result, it is not possible to create a URL generator at
+  this stage. The call was disconnected.
 
-  \item \textbf{Storage directory is missing on iOS}. Our cookie jar was created in
-  \q{storage\_path('app/cookie.txt')}, which worked on Android but failed on iOS: the file
-  couldn't be created there, since its folder wasn't guaranteed to exist. Don't rely on the
-  folder structure of the Laravel skeleton on a device; create the directory before writing:
+  \item \textbf{Storage directory is missing on iOS}. Our cookie jar was created in the
+  \q{storage\_path('app/cookie.txt')}, which worked on Android but failed on iOS. The file
+  could not be created there because the folder was not guaranteed to exist. It is inadvisable
+  to rely on the folder structure provided by the Laravel skeleton when working on a device.
+  The directory must be created in advance of writing:
 
 \begin{lstlisting}
 $this->fcurl = storage_path('cookie.txt');
@@ -201,48 +196,87 @@ if (!is_dir($dir)) {
 }
 \end{lstlisting}
 
-  \item \textbf{Mysterious NUL-file}. The very first commit contained a file named \q{NUL} with
-  200 lines of "\emph{error: no devices/emulators found}". Most likely, it was a Windows habit to
-  suppress output by \q{> NUL}, which on Linux creates a regular file. The real message was
-  useful, though: \q{adb} didn't see any device. The file was deleted and added into
-  \q{.gitignore}.
+  \item \textbf{Mysterious NUL-file}. The initial commit included a file named \q{NUL}
+  containing 200 lines stating "\emph{error: no devices/emulators found}". It is probable that
+  the Windows practice of suppressing output by using the \q{> NUL} command is the cause of
+  the issue. On the Linux operating system, this command results in the creation of a regular
+  file. The message was informative: the command \q{adb} did not recognise any devices. The
+  file has been deleted and added to the \q{.gitignore} list.
 \end{itemize}
 
-\noindent Finally, \q{php artisan native:debug} collects the environment details (PHP, NativePHP,
-Java, Gradle, and Xcode on macOS) into one report. It's the first thing to attach to an issue
-when something goes wrong.
+\noindent Finally, \q{php artisan native:debug} collects the environment details (PHP,
+NativePHP, Java, Gradle, and Xcode on macOS) into one report. It's the first thing to attach
+to an issue when something goes wrong:
+
+\begin{lstlisting}[language=terminal]
+$ php artisan native:debug
+
+   INFO  NativePHP Mobile.
+
++--------------------+------------------+
+| Package Version    | 4.8.0            |
+| PHP Version (Host) | 8.4.25           |
+| OS                 | Linux            |
+| OS Version         | 7.0.0-44-generic |
+| Embedded PHP       | 8.4.28           |
++--------------------+------------------+
+
+   INFO  Installed Plugins.
+
++--------------------------------+---------+
+| Package                        | Version |
++--------------------------------+---------+
+| nativephp/mobile-ui            | 0.8.0   |
+| srwiez/nativephp-mobile-screen | v2.0.0  |
++--------------------------------+---------+
+
+   INFO  Development Tools.
+
++----------------+-----------------------------+
+| Android Studio | AndroidStudio2022.3         |
+| Gradle         | Gradle 8.14.5               |
+| Java           | openjdk version "21.0.13.1" |
++----------------+-----------------------------+
+\end{lstlisting}
 
 
 \subsection{Keeping Framework Up to Date}
 \markboth{Prototyping}{Keeping Framework Up to Date}
 
-NativePHP for Mobile evolves quickly. During the first eight months of the project, it was
-upgraded three times. Each upgrade was treated as a separate task since almost all of them
-changed the project structure.
+NativePHP for Mobile is a dynamic solution that is constantly evolving to meet the changing
+needs. During the initial eight-month phase of the project, upgrades were implemented on three
+separate occasions. Each upgrade was treated as a discrete task, since almost all of them
+involved changes to the project structure.
 
-As a tip: the lock file is created by \q{native:install} and should be committed. It ensures
-that every developer and the CI pipeline download the same PHP binaries:
+Please note that the lock file (\q{nativephp.lock}), that's created by \q{native:install},
+should be committed. That guarantees that all developers and the CI pipeline will download the
+same PHP binaries:
 
 \begin{lstlisting}[language=java]
 {
   "php": {
-    "version": "8.4.26",
+    "version": "8.4.28",
     "icu": false
   }
 }
 \end{lstlisting}
 
+\noindent The pinned version is the PHP embedded into the application, and it doesn't have to
+match the host PHP exactly: \q{native:debug} may show \q{8.4.25} on the host and \q{8.4.28} on
+the device. Only the minor version matters (\q{8.4}), since Composer resolves dependencies with
+the host interpreter. If they differ, \q{native:run} reports "\emph{Host PHP ... does not match
+nativephp.lock}", and \q{native:install --force} has to be executed after switching the host
+PHP.
+
 \noindent The upgrade itself is short, while the follow-up is not:
 
 \begin{lstlisting}[language=terminal]
 $ composer update
-# re-create native projects and download new PHP binaries
+# re-create native projects and download new PHP
 $ php artisan native:install --force
 $ php artisan native:plugin:list
 $ php artisan test
 \end{lstlisting}
-
-\noindent And, finally, the first screen is on the device... let's continue with the prototype!
 
 
 \subsection{Native Components and Navigation} \label{native-components}
