@@ -4,127 +4,217 @@
 \subsection{Architecting Project} \label{architecture}
 \markboth{Prototyping}{Architecting Project}
 
-When a mobile project begins under uncertainty, it is tempting to stay in an "architecture-free"
-mode for as long as possible: wire up a first route, get a screen rendering inside the emulator,
-and iterate from there. That works for a single proof of concept. Once the native shell is
-running (\cref{native-components}), however, a NativePHP codebase quickly reveals a hidden
-tension: two execution worlds---a \textbf{native mobile shell} and an \textbf{embedded Laravel
-web runtime}---share the same repository and the same PHP process. Without clear boundaries,
-platform workarounds, storage details, and UI logic rapidly tangle into code that is painful to
-debug and impossible to test without a phone.
+A prototype starts with more questions than answers: which native features will be used, how
+the game state is stored, and whether the chosen stack survives the first release. Designing
+the whole architecture upfront under such uncertainty means guessing, while having no design at
+all leads to code that nobody wants to touch after a month. Between these extremes lies
+\textbf{emergent} (or evolutionary) \textbf{design}: the structure isn't drawn in advance, but
+grows together with the code, and each decision is taken at the moment when there is enough
+knowledge to take it.
+
+This approach comes from Extreme Programming. Martin Fowler notes that "\emph{in its common
+usage, evolutionary design is a disaster}" \cite{Fowl04}, as it works only when supported by
+tests, continuous integration, and refactoring, which keep the cost of change low. On top of
+that, a few principles shape the process:
+
+\begin{itemize}
+  \item \textbf{YAGNI} (\emph{You Aren't Gonna Need It}). Flexibility isn't built for a
+  presumed feature. At the same time, "\emph{Yagni is not a justification for neglecting the
+  health of your code base}" \cite{Fowl15b} --- the code has to stay malleable.
+
+  \item \textbf{Simple design}. Kent Beck's four rules, in priority order: the code passes
+  the tests, reveals intention, has no duplication, and has the fewest elements
+  \cite{Fowl15a}. They help to decide whether the current design is good enough.
+
+  \item \textbf{Design stamina}. Investment in design pays off quickly, "\emph{usually weeks
+  not months}" \cite{Fowl07}. So, emergent design doesn't mean postponing design; it means
+  doing it continuously in small portions.
+
+  \item \textbf{Fitness functions}. Evolutionary architecture "\emph{supports guided,
+  incremental change}" \cite{Ford17}, and its key characteristics are guarded by automated
+  checks executed in the delivery pipeline \cite{Paul19}: tests, static analysis, build size,
+  or performance limits.
+
+  \item \textbf{Sacrificial architecture}. Sometimes "\emph{the best code you can write now is
+  code you'll discard in a couple of years time}" \cite{Fowl14}. A prototype is allowed to be
+  replaced, but not to be written carelessly.
+\end{itemize}
+
+\noindent For our project, this means that the first route and the first screen in the
+emulator came before any layers. However, once the native shell was running
+(\cref{native-components}), the codebase revealed the first real boundary: two execution
+worlds --- a \textbf{native mobile shell} and an \textbf{embedded Laravel web runtime} ---
+share the same repository and the same PHP process. Without separating them, platform
+workarounds, storage details, and UI logic quickly tangle into code that is hard to debug and
+impossible to test without a phone. That was the moment when the structure described below
+emerged.
 
 
 \subsubsection{Separating Layers and Responsibilities}
 
-Just as in any cross-platform application, we want a clean boundary between what renders the
-interface, what handles requests, and what manages state. Rather than inventing a rigid folder
-hierarchy that fights Laravel's conventions, we separate \emph{logical layers} conceptually and
-keep files organized around their framework roles and feature targets:
+As with any cross-platform application, it is essential to have a clear delineation between
+the components responsible for rendering the interface, handling requests, and managing state.
+Rather than implementing a rigid folder hierarchy that conflicts with Laravel's conventions,
+we have opted for a more flexible approach. We have separated the logical layers conceptually
+and organized the files around their framework roles and feature targets.
 
-\hspace{0.5cm}
-\dirtree{%
-  .1 Application.
-  .2 Native Shell Layer.
-  .3 Shell Container \emph{(top-level navigation state, lifecycle hooks)}.
-  .3 Platform Bridge \emph{(explicit plugin allow-list, native facades)}.
-  .2 Presentation Layer.
-  .3 WebView Host \emph{(full-screen embedded browser bridge)}.
-  .3 Blade Templates \& Assets \emph{(mobile layouts, Vite CSS/JS modules)}.
-  .2 HTTP Boundary Layer.
-  .3 Runtime Normalization \emph{(bootstrap fixes, body recovery, CSRF policy)}.
-  .3 Policy Gate \emph{(cross-cutting access and compliance middleware)}.
-  .3 Routing \emph{(explicit endpoints and catch-all fallback)}.
-  .2 Application \& Service Layer.
-  .3 Thin Controllers \emph{(request/response orchestration)}.
-  .3 Stateless Services \emph{(transformations, helpers, static settings)}.
-  .2 Data Access \& Background Layer.
-  .3 Relational Store \emph{(Eloquent models, sessions, queue tables)}.
-  .3 Encrypted Storage \emph{(portable key-value secrets)}.
-  .3 Background Workers \emph{(generation-guarded queued jobs)}.
-}
-\hspace{1cm}
+The application consists of five layers. A request is processed in the following way: first,
+the user taps a tab in the native shell; the embedded browser then requests a page from
+Laravel; the HTTP boundary normalizes and checks the request; a controller prepares the
+response; and the data layer stores any data that needs to survive the next launch.
 
-\noindent Translating these logical layers onto Laravel's skeleton gives every artifact an
-unambiguous home. Native UI state lives in \q{app/NativeComponents/},
-cross-cutting HTTP rules in \q{bootstrap/app.php} and \q{app/Http/Middleware/}, orchestration in
-\q{app/Http/Controllers/}, stateless logic in \q{app/Services/} and \q{app/Helpers/}, static
-configuration in \q{app/Settings/}, persistence in \q{app/Models/} and
-\q{database/migrations/}, and asynchronous work in \q{app/Jobs/} and \q{app/Console/Commands/}.
+\paragraph{Native Shell Layer} It is the only part that the operating system sees as a
+"real" mobile application, and it lives in \q{app/NativeComponents/}.
+
+\paragraph{Presentation Layer} Everything inside a tab is rendered by a regular web page:
+
+\begin{itemize}
+  \item \textbf{WebView host}. A full-screen embedded browser that the shell container points
+  to the URL of the active tab. Switching a tab doesn't create a new screen, it just reloads
+  the browser with another address.
+
+  \item \textbf{Blade templates and assets} (\q{resources/views/}, \q{resources/css/},
+  \q{resources/js/}). One template per game screen (arena, chat, forum, labyrinth, store, and
+  so on), mobile layouts, and CSS/JS modules built by Vite.
+\end{itemize}
+
+\paragraph{HTTP Boundary Layer} Requests from the embedded browser don't come through a web
+server, so they need extra care before reaching the application code. This layer is configured
+in \q{bootstrap/app.php}, \q{app/Http/Middleware/}, and \q{routes/web.php}:
+
+\begin{itemize}
+  \item \textbf{Runtime normalization}. Fixes for the embedded runtime: restoring the body of
+  POST requests (\q{HotfixForPostAction}), copying missing content headers before Laravel
+  boots, and a relaxed CSRF policy, since the session cookie isn't reliably sent by the
+  WebView.
+
+  \item \textbf{Policy gate} (\q{EnsureAgeAssurance}). A cross-cutting middleware that applies
+  store compliance rules to every request: the user has to declare an age first, minors are
+  blocked, and social screens (chat, forum, messages) are closed by parental controls.
+
+  \item \textbf{Routing}. Explicit routes for each screen that the application renders on its
+  own, plus a catch-all fallback (\q{GenericController}) that handles any other address. Thus,
+  a new screen can be added one by one, without breaking the rest of the game.
+\end{itemize}
+
+\paragraph{Application and Service Layer} This is where the work is done, but it's kept
+small on purpose:
+
+\begin{itemize}
+  \item \textbf{Thin controllers} (\q{app/Http/Controllers/}). One controller per game area.
+  A controller only orchestrates: takes the request, asks the base \q{Controller} to load the
+  data, passes it to a parser, and returns a view.
+
+  \item \textbf{Stateless services} (\q{app/Services/}, \q{app/Helpers/}). Parsers that turn
+  raw HTML of the game into arrays for templates (\q{ChatParser}, \q{FightParser},
+  \q{StoreParser}, etc.), plus small helpers like age assurance. They don't keep state between
+  calls, so they're easy to test without a device.
+
+  \item \textbf{Static settings} (\q{app/Settings/}). Constants that rarely change: server
+  addresses, the plugin version, and the dictionary of labyrinths.
+\end{itemize}
+
+\paragraph{Data Access and Background Layer} Everything that has to outlive a single request:
+
+\begin{itemize}
+  \item \textbf{Relational store} (\q{app/Models/}, \q{database/migrations/}). An SQLite
+  database on the device with Eloquent models for users, labyrinth maps, and notifications,
+  plus Laravel's tables for cache, sessions, and queued jobs.
+
+  \item \textbf{Encrypted storage} (\q{SecureStorage}). A simple key-value store for sensitive
+  values (the declared birth year, the parental lock, and the hash of the parental PIN), where
+  each value is encrypted by the application key and saved as a separate file. If a value can't be decrypted, it's removed instead of failing the request.
+
+  \item \textbf{Background workers} (\q{app/Jobs/}, \q{app/Console/Commands/}). Queued jobs
+  that run outside the request, like listening to the chat stream for notifications
+  (\q{ListenStream}). Each run gets a unique "generation" token stored in the cache; when a
+  new listener starts (for example, after the next login), the token changes and the old job
+  stops itself instead of running in parallel.
+\end{itemize}
 
 
-\subsubsection{Building Generic Foundations}
+\subsubsection{Building Shared Blocks}
 
-Before implementing individual features, it pays to extract a small set of generic primitives
-that every screen can rely on. Just as encapsulating UI inputs behind custom widgets prevents
-"UX Hell" when libraries change\footnote{This mirrors how Object-Relational Mapping (ORM)
-layers standardize database access: callers depend on one stable interface while the underlying
-engine or storage mechanism can evolve independently.}, encapsulating HTTP helpers, fallback
-routing, local secrets, and background loops keeps the rest of the codebase concise.
+Our application is a mobile client for an existing web game. Most of its pages are loaded from
+the game's website, adapted for a small screen, and shown inside the WebView. Therefore, almost
+every screen needs the same things: load a remote page, show something even if the screen
+isn't adapted yet, keep a few private values on the device, and do some work in the background.
+Instead of solving these tasks again in each controller, they were extracted into three shared
+blocks before the features themselves:
 
-\paragraph{Base Controller and Catch-All Fallback}
-When migrating or adapting a large multi-screen workflow, building every route before the first
-release is rarely practical. Instead, we can define shared request primitives on an abstract
-base \q{Controller} and terminate \q{routes/web.php} with a catch-all \q{GenericController}:
+\begin{itemize}
+  \item a base controller with a catch-all route, so that \emph{any} page of the game works
+  from day one;
+  \item a secure storage wrapper, so that private values are saved in one way only;
+  \item a background job that can be safely restarted, so that it never runs twice.
+\end{itemize}
+
+\noindent The idea is similar to an ORM for a database\footnote{Object-Relational Mapping
+(ORM) gives the code one stable interface, while the database engine behind it can be
+changed independently.}: the rest of the code depends on a small, stable interface, and the
+details behind it can change without touching the features.
+
+\paragraph{Base Controller and Catch-All Route}
+The game has a lot of pages, and it's not realistic to adapt all of them before the first
+release. So, the abstract \q{Controller} knows how to load any page of the original website
+and make it usable inside the WebView:
 
 \begin{lstlisting}[language=php8]
-// app/Http/Controllers/GenericController.php
-final class GenericController extends Controller
+// app/Http/Controllers/Controller.php
+abstract class Controller
 {
-  public function index(string $url)
+  public function generic(string $url, ?array $get = null, ?array $post = null)
   {
-    $html = $this->fetch($url, request()->all());
-    // ... Normalize relative assets and
-    // strip pop-up targets for mobile WebView
-    return view('generic', ['data' => $html]);
+    // load the page from the game's website
+    $data = $this->curl->boot(Defines::URL . $url, $get, $post);
+    // ... make relative images absolute,
+    // ... remove "open in a new window" links
+    return view('generic', ['data' => $data]);
   }
 }
 \end{lstlisting}
 
-\noindent In \q{routes/web.php}, specialized feature routes are declared first, followed by the
-wildcard fallback:
+\noindent The routes in \q{routes/web.php} are processed from top to bottom. Adapted screens
+are declared first, and the last two lines catch everything else and send it to
+\q{GenericController}, which simply calls \q{generic()}:
 
 \begin{lstlisting}[language=php8]
-// Explicit mobile-adapted routes go first...
-Route::get('/settings',
-  [SettingsController::class, 'index']);
-
-// ...followed by the catch-all fallback
+// adapted screens go first...
+Route::get('/cgi/forum_rooms.php',
+    [ForumController::class, 'index']);
+// ...
+// Finally, falls back to the original page
 Route::get('/{any}',
-  [GenericController::class, 'index'])
+    [GenericController::class, 'index'])
     ->where('any', '.*');
 Route::post('/{any}',
-  [GenericController::class, 'indexPost'])
+    [GenericController::class, 'indexPost'])
     ->where('any', '.*');
 \end{lstlisting}
 
-\noindent This simple pattern lets the application grow incrementally: high-traffic screens get
-tailored controllers, stateless services, and mobile Blade templates, while secondary routes
-continue functioning through the fallback pipeline without hitting dead-end 404 pages.
+\noindent Consequently, the application is developed incrementally. The most frequently used
+screens (chat, forum, arena and store) have their own controller, parser and mobile template,
+while all other pages continue to open in their original format and do not display a "404 Not
+Found" error.
 
-\paragraph{Stateless Services and Encapsulated Storage}
-Controllers should orchestrate HTTP flow---validating input, calling a service, and picking a
-view or redirect---while leaving data transformations and persistence rules to dedicated
-classes. Keeping service classes under \q{app/Services/} stateless (accepting inputs, returning
-plain arrays or DTOs, and never issuing redirects) makes them trivial to reuse across
-controllers and queued jobs.
+\paragraph{Secure Storage}
+Controllers only coordinate the work: take a request, call a service, and return a view.
+Services in \q{app/Services/} do the rest and keep no state between calls, so they can be
+reused by controllers and background jobs alike.
 
-Similarly, sensitive local values such as credentials, tokens, or parental PINs should pass
-through a single storage wrapper rather than calling filesystem functions or platform bridges
-throughout the app:
+The same rule applies to private values, such as the declared birth year, the parental lock,
+or the hash of the parental PIN. They are never written to files directly; everything goes
+through one small class:
 
 \begin{lstlisting}[language=php8]
 // app/Services/SecureStorage.php
 class SecureStorage
 {
-  public static string $storagePath =
-    'secure_storage_';
+  public static string $storagePath = 'secure_storage_';
 
   public static function set(string $key, string $value): void
   {
-    file_put_contents(
-      storage_path(self::$storagePath . $key),
-      encrypt($value)
-    );
+    file_put_contents(storage_path(self::$storagePath . $key), encrypt($value));
   }
 
   public static function get(string $key): ?string
@@ -133,77 +223,90 @@ class SecureStorage
     if (!file_exists($path)) {
       return null;
     }
-    $encrypted = file_get_contents($path);
-    return $encrypted ? decrypt($encrypted) : null;
-  }
-
-  public static function delete(string $key): void
-  {
-    $path = storage_path(self::$storagePath . $key);
-    if (file_exists($path)) {
-      unlink($path);
+    try {
+      return decrypt(file_get_contents($path));
+    } catch (DecryptException) {
+      unlink($path); // e.g., the application key has changed
+      return null;
     }
   }
 }
 \end{lstlisting}
 
-\noindent Two subtle design choices make \q{SecureStorage} especially effective here. First,
-relying on Laravel's \q{encrypt()}/\q{decrypt()} (keyed by \q{APP\_KEY}) provides identical
-behavior on Android, iOS, desktop \q{php artisan serve}, and automated tests. Second, exposing
-\q{\$storagePath} as a configurable static prefix allows tests to redirect writes to an isolated
-prefix during \q{setUp()} and clean them up in \q{tearDown()}.
+\noindent This class is short, but it gives three benefits:
 
-\paragraph{Generation-Guarded Background Jobs}
-Mobile apps frequently need long-lived or repeating background tasks (polling updates, syncing
-local state, or listening to streams). Running them inside an HTTP request blocks the WebView,
-whereas dispatching raw overlapping jobs risks duplicate workers after re-authentication. A
-clean generic pattern guards a self-rescheduling \q{ShouldQueue} job with a random generation
-token in cache:
+\begin{itemize}
+  \item \textbf{Same behavior everywhere}. Laravel's \q{encrypt()} and \q{decrypt()} use the
+  application key (\q{APP\_KEY}), so the code works identically on Android, iOS, in a desktop
+  browser (\q{php artisan serve}), and in tests. No native plugin is needed.
+
+  \item \textbf{Easy to test}. The file prefix \q{\$storagePath} is a public property, so
+  tests replace it in \q{setUp()} and restore it in \q{tearDown()}, without touching real
+  user data.
+
+  \item \textbf{Safe failure}. If a value can't be decrypted, it's removed and treated as
+  missing, so the user is asked again instead of seeing a crash.
+\end{itemize}
+
+\paragraph{Restartable Background Job}
+Certain operations must be continually active. For instance, the game's chat must be monitored
+to display notifications. Unfortunately, this is not possible within a page request, as the
+WebView would be unable to proceed until the process was complete. It is not a straightforward
+queued job. Following the next login, a second job would initiate and both would run in
+parallel, duplicating every message.
+
+The solution is to implement a process that automatically schedules itself after each run and
+verifies a "generation" token prior to executing any actions. The token is a random string
+that is saved in the cache when the job is initiated:
 
 \begin{lstlisting}[language=php8]
-// app/Jobs/SyncWorker.php
-class SyncWorker implements ShouldQueue
+// app/Jobs/ListenStream.php (simplified)
+class ListenStream implements ShouldQueue
 {
-  private const CACHE_KEY = 'sync_worker_generation';
+  private const CACHE_KEY = 'listen_stream_gen';
 
-  public function __construct(public string $generation = '') {}
-
-  public static function start(): void
+  public static function start(string $sessionId)
   {
     $generation = bin2hex(random_bytes(8));
     Cache::forever(self::CACHE_KEY, $generation);
-    static::dispatch($generation);
+    static::dispatch($generation, $sessionId);
+  }
+
+  public static function stop(): void
+  {
+    Cache::forget(self::CACHE_KEY);
   }
 
   public function handle(): void
   {
     if (Cache::get(self::CACHE_KEY) !== $this->generation) {
-      return; // Superseded by a newer chain or stopped
+      return; // an old job: exit
     }
-    // ... perform incremental background work ...
-    if (Cache::get(self::CACHE_KEY) === $this->generation) {
-      static::dispatch($this->generation)->delay(now()->addSeconds(5));
-    }
+    // ... read the chat stream and save messages
+    static::dispatch($this->generation, $this->sessionId)->delay(now()->addSeconds(5));
   }
 }
 \end{lstlisting}
 
-\noindent Whenever \q{start()} is called again (or \q{Cache::forget(self::CACHE\_KEY)} stops
-the worker), any previously queued instance exits cleanly on its next wake-up without needing
-platform-specific job-cancellation APIs.
+\noindent If the \q{start()} function is called again (on the next login), the token in the
+cache will be replaced. The previous job notices indicate that its token is outdated and
+simply exits during its next run. The same issue arises after the \q{stop()} function is
+called. In this manner, there is always at most one active job, and no platform-specific API
+is required to cancel it.
 
 
 \subsubsection{Conceptualizing}
 
-Because NativePHP embeds PHP directly inside a mobile host rather than behind Nginx and
-PHP-FPM, several runtime boundaries require deliberate architectural decisions.
+NativePHP's unique approach of directly embedding PHP within a mobile host, as opposed to
+behind Nginx and PHP-FPM, necessitates careful consideration of architectural decisions to
+ensure optimal runtime boundaries.
 
 \paragraph{Single-Process Shell Guard}
 In our hybrid shell setup (\cref{native-components}), \q{HomeShell} renders a full-screen
 \q{<native:webview php>}. Both the native shell component and the pages loaded inside its
-WebView execute inside the same PHP process. If a route inside the WebView redirects back to the
-root entry screen and re-mounts \q{/shell/home}, the nested shell load can abort the runtime
-(\q{SIGABRT}). To prevent this, \q{HomeShell::mount()} caches \q{getmypid()} under
+WebView execute inside the same PHP process. If a route inside the WebView redirects back to
+the root entry screen and re-mounts \q{/shell/home}, the nested shell load can abort the
+runtime (\q{SIGABRT}). To prevent this, \q{HomeShell::mount()} caches \q{getmypid()} under
 \q{HomeShell::SHELL\_PID\_KEY}, and entry controllers check that process ID before deciding
 whether to launch the shell or stay inside the active WebView:
 
@@ -216,16 +319,16 @@ return redirect($shellExists ? '/home' : '/shell/home');
 Mobile WebView bridges occasionally diverge from standard browser HTTP semantics. For instance,
 NativePHP's iOS scheme handler can forward a \q{POST} body without setting a \q{Content-Length}
 header, leaving \q{\$\_POST} empty, and WebView \q{fetch()} calls in NativePHP 4.3 do not
-reliably attach session cookies. Rather than littering controllers with \q{php://input} parsing,
-these quirks are isolated at the entry boundary: an early guard in \q{bootstrap/app.php}
-populates \q{\$\_POST} from raw input, \q{HotfixForPostAction} middleware merges URL-encoded or
-JSON bodies into Laravel's \q{Request}, and \q{validateCsrfTokens(except: ['*'])} is documented
-in one place.
+reliably attach session cookies. Rather than littering controllers with \q{php://input}
+parsing, these quirks are isolated at the entry boundary: an early guard in
+\q{bootstrap/app.php} populates \q{\$\_POST} from raw input, \q{HotfixForPostAction}
+middleware merges URL-encoded or JSON bodies into Laravel's \q{Request}, and
+\q{validateCsrfTokens(except: ['*'])} is documented in one place.
 
-Cross-cutting access policies follow the same rule. Store-mandated checks such as neutral age
-assurance or parental locks live in dedicated middleware (\q{EnsureAgeAssurance}) configured with
-explicit \q{EXEMPT} and restricted route lists, ensuring no controller can accidentally bypass
-compliance.
+Cross-cutting access policies adhere to the same principle. Store-mandated checks, such as
+neutral age assurance or parental locks, are implemented through dedicated middleware
+(\q{EnsureAgeAssurance}) configured with explicit \q{EXEMPT} and restricted route lists. This
+ensures that no controller can accidentally bypass compliance.
 
 To separate intentional architecture, let's compare the implementation
 with other applications listed under the
@@ -243,127 +346,115 @@ the web UI renders the same Blade interface in a browser. The password manager e
 demonstrates another valid hybrid: Laravel, Livewire, FluxUI, Tailwind, Alpine.js, and SQLite
 are combined with paid native plugins for biometrics and secure storage.
 
-\begin{table}[!ht]
-  \centering
-  \scriptsize
-  \begin{tabularx}{\textwidth}{|p{0.22\textwidth}|X|X|}
-    \hline
-    \textbf{Architecture decision} & \textbf{Pros / cons of the alternative pattern} &
-    \textbf{Our implementation and trade-off} \\
-    \hline
-    \textbf{ADR-1: Hybrid shell plus WebView} &
-    A WebView-heavy UI is fast to port and shares PHP/Blade code with web. SuperStack follows this
-    direction with native routes and browser fallback. It is less costly than building every view
-    in Swift/Kotlin, but nested navigation and JavaScript-to-native state can become difficult. &
-    \q{NavigationLayout} owns a small native tab surface and \q{HomeShell} loads Blade routes in
-    an embedded WebView. This is ideal for a ported desktop-like game, but native-only animation,
-    gesture fidelity, and platform-specific detail are limited. \\
-    \hline
-    \textbf{ADR-2: Bespoke routes first, generic fallback second} &
-    Requiring an explicit controller and Blade view for every upstream route is safer and more
-    predictable, but it makes initial migration prohibitively large. A fallback-only application
-    is quick to build, yet hides layout and security regressions under a generic view. &
-    \q{routes/web.php} declares adapted game workflows explicitly and sends unknown routes through
-    \q{GenericController}. Pros: incremental delivery and no 404 dead ends; cons: fallback markup
-    can silently diverge from the desktop site and legacy routes need periodic conversion. \\
-    \hline
-    \textbf{ADR-3: Laravel storage with a compatibility wrapper} &
-    Device keychain/Keystore plugins provide platform-native secret isolation, as shown by the
-    password-manager example, and biometrics can protect access. Their cons are paid or
-    platform-specific packages, an additional registration step, and emulator or account
-    requirements. & \q{SecureStorage} uses Laravel encryption over files in \q{storage/}. The
-    implementation is free, portable, and testable across Android, iOS, and desktop. Its cons are
-    that it depends on \q{APP\_KEY}, key rotation needs care, and it is an application wrapper
-    rather than OS-backed hardware-protected storage. \\
-    \hline
-    \textbf{ADR-4: Explicit native plugin allow-list} &
-    Auto-registering plugins reduces setup and matches conventional Laravel package discovery,
-    which is convenient for starters. It can also increase the bundle and native attack surface
-    because unrelated transitive packages become native capabilities. &
-    \q{NativeServiceProvider::plugins()} explicitly enables the UI and Screen providers. This
-    reduces surprise native dependencies and makes permission/capability reviews visible, while
-    imposing a maintenance step whenever a new plugin is added. \\
-    \hline
-    \textbf{ADR-5: Generation-guarded Laravel queue jobs} &
-    Using platform-native background APIs gives strong scheduling and lifecycle integration, but
-    cancellation, permissions, and implementation details vary by OS. A raw Laravel queued loop
-    is portable but cannot cancel an already queued instance by itself. &
-    \q{ListenStream} uses a random cache generation, database-backed queueing, and delayed
-    re-dispatch. Pros: restart/re-authentication invalidates stale chains, and desktop tests do not
-    need Android jobs; cons: queue service lifecycle is host-dependent and 5-second rescheduling
-    increases scheduling jitter. \\
-    \hline
-    \textbf{ADR-6: Laravel-first testing and web parity} &
-    Device-only UI and native integration tests provide the highest fidelity but require simulators,
-    certificates, and slow builds. Livewire/Flux and SuperNative approaches reduce client
-    duplication differently, but both still need platform smoke tests. &
-    Stateless services, overridable storage, native facade mocks, and PHPUnit cover most
-    transformations and policies in seconds. Pros: fast feedback and CI-friendly regressions;
-    cons: WebView HTTP, shell process, WebView cookies, and actual OS permissions are only proven
-    after an APK or IPA run. \\
-    \hline
-  \end{tabularx}
-  \caption{ADR-style comparison of architecture choices}
-  \label{tbl:architecture-adrs}
-\end{table}
+The key architectural decisions are outlined below in the style of Architecture Decision
+Records (ADR). Each record meticulously documents the potential alternatives that were
+considered, the chosen option, and the associated cost.
 
-The cross-project comparison suggests that none of the examined applications uses a monolithic
-``native UI everywhere'' policy. The official starter optimizes for a lean baseline, SuperStack
-optimizes for convention-led native and admin surfaces, and the password-manager example optimizes
-for secure native capabilities. Our implementation follows the same Laravel-first principle, but
-adapts it to an existing remote game: native code is restricted to navigation and platform
-facades, while the bulk of feature behavior remains Blade, Laravel, SQLite, and stateless PHP.
-This ADR is not a claim that all routes should remain in the generic fallback forever. The
-boundary should move toward bespoke screens as a route becomes frequently used, performance
-sensitive, security sensitive, or unsuitable for WebView behavior.
+\newpage
+\paragraph{ADR-1: Hybrid shell plus WebView}
 
-Putting these decisions into day-to-day practice comes down to six concrete guidelines:
+\begin{itemize}
+  \item \textbf{Alternative.} A fully native UI (Swift/Kotlin or native components for every
+  screen) gives the best animations, gestures, and platform look, but every view has to be
+  built twice. A WebView-heavy UI is much faster to port and shares PHP/Blade code with the
+  web; SuperStack follows this direction with native routes and a browser fallback. Its
+  weak points are nested navigation and passing state between JavaScript and native code.
 
-\begin{enumerate}
-  \item \textbf{Keep the native surface minimal.} Reach for \q{NativeComponent}s and device
-  facades only when OS integration matters (tab bar, \q{Screen::keepAwake()},
-  \q{Dialog::toast()}, \q{Device::vibrate()}). Keep forms, lists, and styling in Blade and Vite
-  so they run under \q{php artisan serve} as well as on a phone.
+  \item \textbf{Our choice.} \q{NavigationLayout} owns a small native tab bar, and
+  \q{HomeShell} loads Blade routes into an embedded WebView.
 
-  \item \textbf{Absorb platform quirks at the boundary.} Put scheme-handler fixes, encoding
-  normalizers, and access gates in \q{bootstrap/app.php} and middleware. Never copy-paste
-  \q{php://input} workarounds or permission checks into individual controllers.
+  \item \textbf{Trade-off.} It fits well for a ported desktop-like game, but native-only
+  animations, gesture precision, and platform-specific details are limited.
+\end{itemize}
 
-  \item \textbf{Keep services stateless and controllers thin.} Services should accept primitive
-  data or arrays and return structured results without touching \q{request()}, \q{session()}, or
-  \q{redirect()}. Centralize static lookup tables and external URLs in \q{app/Settings/}.
+\paragraph{ADR-2: Adapted routes first, generic fallback second}
 
-  \item \textbf{Partition local state by lifecycle and sensitivity.} Use SQLite migrations for
-  relational records, sessions (\q{SESSION\_DRIVER=database}), and queued jobs
-  (\q{QUEUE\_CONNECTION=database}); use \q{SecureStorage} for secrets and compliance flags; and
-  reserve \q{Cache} for transient process or worker coordination tokens.
+\begin{itemize}
+  \item \textbf{Alternative.} An explicit controller and Blade view for every route of the
+  original site is safer and more predictable, but makes the initial migration far too
+  large. A fallback-only application is quick to build, yet hides layout and security
+  problems behind a generic view.
 
-  \item \textbf{Treat \q{nativephp/} as disposable.} Never rely on unrecorded edits inside the
-  generated Android or iOS folders. Capture required host fixes in \q{\_patches/}, commit the
-  PHP binary lock file, and register plugins explicitly in \q{NativeServiceProvider::plugins()}.
+  \item \textbf{Our choice.} \q{routes/web.php} declares adapted game screens explicitly
+  and sends all unknown routes to \q{GenericController}.
 
-  \item \textbf{Verify behavior without a device first.} Because services are stateless, native
-  facades can be mocked, and \q{SecureStorage::\$storagePath} is overridable, most regressions
-  can be caught in seconds via PHPUnit before compiling an APK or IPA:
-\end{enumerate}
+  \item \textbf{Trade-off.} Delivery is incremental, and users never hit a "404" dead end.
+  On the other hand, fallback pages can silently differ from the desktop site, and legacy
+  routes have to be converted from time to time.
+\end{itemize}
 
-\begin{lstlisting}[language=php8]
-// tests/Unit/NativeComponents/HomeShellTest.php
-public function test_pressing_the_active_tab(): void
-{
-  $screen = new HomeShell;
-  $screen->showProfile();
-  $first = $screen->webviewSrc();
+\paragraph{ADR-3: Laravel storage with a compatibility wrapper}
 
-  $screen->showProfile();
-  $this->assertNotSame($first, $screen->webviewSrc());
-}
+\begin{itemize}
+  \item \textbf{Alternative.} Keychain/Keystore plugins provide secret isolation on the
+  OS level, as shown in the password manager example, and biometrics can protect the
+  access. However, such plugins are paid or platform-specific, require an additional
+  registration step, and need emulator or account setup.
 
-// Feature test with mocked native facade
-Dialog::shouldReceive('toast')->once();
-Notification::addMessage('Saved successfully');
-$this->assertDatabaseHas('notifications',
-  ['message' => 'Saved successfully']);
-\end{lstlisting}
+  \item \textbf{Our choice.} \q{SecureStorage} uses Laravel encryption over files in
+  \q{storage/}.
 
+  \item \textbf{Trade-off.} The solution is free, portable, and testable on Android, iOS,
+  and desktop. But it depends on \q{APP\_KEY}, key rotation needs care, and it's an
+  application-level wrapper, not a hardware-protected storage of the OS.
+\end{itemize}
 
+\paragraph{ADR-4: Explicit native plugin allow-list}
+
+\begin{itemize}
+  \item \textbf{Alternative.} Auto-registering plugins reduces setup and matches the usual
+  Laravel package discovery, which is convenient for starters. However, it can increase the
+  bundle size and the native attack surface, since unrelated transitive packages become
+  native capabilities.
+
+  \item \textbf{Our choice.} \q{NativeServiceProvider::plugins()} enables only the UI and
+  Screen providers.
+
+  \item \textbf{Trade-off.} There are no unexpected native dependencies, and reviews of
+  permissions and capabilities are straightforward. The price is one more manual step
+  whenever a new plugin is added.
+\end{itemize}
+
+\paragraph{ADR-5: Generation-guarded Laravel queue jobs}
+
+\begin{itemize}
+  \item \textbf{Alternative.} The platform's native background APIs offer robust scheduling
+  and lifecycle integration capabilities. However, it should be noted that cancellation,
+  permissions and implementation differ for each operating system. A plain Laravel queue loop
+  is portable, but it is not possible to cancel an instance that is already queued using this
+  method.
+
+  \item \textbf{Our choice.} \q{ListenStream} uses a random generation token in the cache,
+  a database-backed queue, and delayed re-dispatch.
+
+  \item \textbf{Trade-off.} A restart or a new login invalidates old jobs, and desktop tests
+  don't need Android. However, the lifecycle of the queue depends on the host, and the
+  5-second rescheduling adds timing jitter.
+\end{itemize}
+
+\paragraph{ADR-6: Laravel-first testing and web parity}
+
+\begin{itemize}
+  \item \textbf{Alternative.} UI and native integration tests on a device give the highest
+  fidelity, but require simulators, certificates, and slow builds. Livewire/Flux and
+  SuperNative approaches reduce client duplication in different ways, but both still need
+  smoke tests on each platform.
+
+  \item \textbf{Our choice.} Stateless services, overridable storage, mocks of native
+  facades, and PHPUnit cover most of the transformations and policies.
+
+  \item \textbf{Trade-off.} The feedback takes seconds, and regressions are caught in CI.
+  But the WebView HTTP layer, the shell process, WebView cookies, and real OS permissions are
+  proven only after running an APK or IPA.
+\end{itemize}
+
+\noindent The cross-project comparison indicates that none of the examined applications
+implement a uniform "native UI everywhere" policy. The official starter is designed for a lean
+baseline, SuperStack is optimised for convention-led native and admin surfaces, and the
+password-manager example is optimised for secure native capabilities. Our implementation
+follows the same Laravel-first principle, but adapts it to an existing remote game. Native
+code is restricted to navigation and platform facades, while the bulk of feature behaviour
+remains Blade, Laravel, SQLite, and stateless PHP. This ADR does not entail the permanent
+retention of all routes in the generic fallback. As a route becomes frequently used,
+performance-sensitive, security-sensitive or unsuitable for WebView behaviour, it is
+recommended that the boundary moves towards bespoke screens.
