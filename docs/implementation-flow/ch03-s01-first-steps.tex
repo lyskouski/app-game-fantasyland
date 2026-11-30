@@ -282,12 +282,13 @@ $ php artisan test
 \subsection{Native Components and Navigation} \label{native-components}
 \markboth{Prototyping}{Native Components and Navigation}
 
-NativePHP applications use \q{NativeComponent}s to build a bridge between Laravel and the mobile
-shell. Unlike web routes that render plain HTML, native components are interactive Blade
-components that maintain state and respond to native UI events (tab presses, screen touches,
-etc.). This makes them ideal for building the shell structure that wraps the entire application.
+NativePHP applications use NativeComponents to facilitate communication between Laravel and
+the mobile shell. Rather than rendering plain HTML, as web routes do, native components are
+interactive Blade components that maintain state and respond to native UI events (tab presses,
+screen touches, etc.). This makes them the perfect solution for creating the shell structure
+that envelops the entire application.
 
-The native shell consists of three layers, each extending or implementing NativePHP's base classes:
+In our case, the native shell is represented by only three components:
 
 \begin{enumerate}
   \item \q{HomeShell} -- the main container component that manages tab state and content URLs
@@ -331,7 +332,6 @@ class HomeShell extends NativeComponent
   public int $reload = 0;
 
   public function mount(): void { ... }
-
   public function showProfile(): void
   {
     $this->open(self::TAB_PROFILE);
@@ -358,7 +358,7 @@ class HomeShell extends NativeComponent
     $this->reload++;
   }
 
-  // Each tab corresponds to a URL in the app
+  // Each tab corresponds to an URL in the app
   public function source(): string
   {
     return match ($this->activeTab) {
@@ -395,8 +395,8 @@ incremented, the URL changes, and the webview refreshes to display the new conte
 
 \subsubsection{NavigationLayout: Tab Bar Definition}
 
-The layout class extends \q{NativeLayout} and defines the visual structure of the tab bar. It is
-responsible for creating tabs and determining which one should be highlighted:
+The layout class extends \q{NativeLayout} and defines the visual structure of the tab bar. It
+is responsible for creating tabs and determining which one should be highlighted:
 
 \begin{lstlisting}[language=php]
 // app/NativeComponents/NavigationLayout.php
@@ -436,8 +436,8 @@ etc.). The \q{->active()} method determines if that tab is currently highlighted
 
 The \q{ShellTabBar} class overrides the default tab highlighting logic. The standard NativePHP
 implementation uses the current URL to highlight tabs. However, since all tabs on this screen
-are actions, not URLs, the highlight would reset to inactive with every interaction. Returning
-an empty \q{highlight()} controls the active state entirely by the layout logic:
+are actions, not URLs, the highlight would reset to inactive with every interaction. The
+return of an empty \q{highlight()} function entirely controls the active state by layout logic:
 
 \begin{lstlisting}[language=php]
 // app/NativeComponents/ShellTabBar.php
@@ -450,7 +450,7 @@ class ShellTabBar extends TabBar
 }
 \end{lstlisting}
 
-\noindent This architecture keeps the native shell lightweight. It handles navigation logic, tab
-state, and UI structure. Meanwhile, the actual content is served by standard Laravel controllers
-and Blade views. The boundary between the native and web components is clear: the shell is
-native and everything inside the web view is web-based.
+\noindent This architecture ensures the native shell remains lightweight. It is responsible
+for managing navigation logic, tab state, and UI structure. Meanwhile, the content is served
+by standard Laravel controllers and Blade views. The distinction between the native and web
+components is evident: the shell is native and all elements within the web view are web-based.
