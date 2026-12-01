@@ -1,0 +1,130 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\subsection{Analyzing Performance}
+\markboth{Prototyping}{Analyzing Performance}
+
+On a desktop computer, a slow-loading webpage is merely an inconvenience. On a phone, however,
+it also drains the battery and heats up the device. What's more, the operating system is quick
+to terminate an application that misbehaves in the background. Let's examine where the time is
+being spent in our application and what we can do about it.
+
+\paragraph{The Runtime} By default, NativePHP runs PHP in \emph{persistent} mode. The
+interpreter and Laravel boot once, after which every subsequent request is dispatched through
+the running instance. According to the configuration notes, this takes approximately 5--30 ms
+per request, while \emph{classic} mode (a full start-up and shut-down of PHP for every
+request) takes around 200--300 ms. If the persistent boot fails, the runtime automatically
+falls back to classic mode:
+
+\begin{lstlisting}
+// config/nativephp.php
+'runtime' => [
+  'mode' => env('NATIVEPHP_RUNTIME_MODE',
+    'persistent'),
+  // clear resolved facades between requests
+  'reset_instances' => true,
+  // gc_collect_cycles() between requests
+  'gc_between_dispatches' => false,
+],
+\end{lstlisting}
+
+\noindent The persistent mode changes one PHP developer habit: the process doesn't die after
+the response. Facades are reset between requests, but static properties and singletons that we
+create ourselves, as well as memory leaks, remain. A static cache in a class is now shared by
+all requests until the application closes. If memory usage increases over the course of a long
+session, the \q{gc\_between\_dispatches}-option trades a little speed for regular garbage
+collection.
+
+The WebView incurs an additional cost. In PHP mode, each WebView gets its own PHP context,
+which is booted when the WebView is mounted. This is another reason why our shell has a single
+WebView and swaps its \q{src} instead of keeping a WebView per tab.
+
+\paragraph{The Network} In our case, the runtime is rarely the bottleneck. Almost every page
+is a cURL request to the original game, followed by a conversion from \q{cp1251} to UTF-8 and
+by parsing with regular expressions. A round trip over a mobile network takes hundreds of
+milliseconds, which is an order of magnitude more than the PHP dispatch. Therefore, the most
+effective optimizations are those that avoid requests:
+
+\begin{itemize}
+  \item Data that rarely changes is stored in SQLite. The maps of the labyrinth are kept by the
+  \q{Map}-model, so the labyrinth page draws them without asking the server. Descriptions of
+  items and armies are the next candidates for the same treatment.
+  \item Small images are inlined into the bundles (\q{assetsInlineLimit}), so the WebView
+  doesn't make a request per icon.
+  \item Parsers extract only the fragments that a page needs instead of passing the whole
+  HTML of the original page to the template.
+\end{itemize}
+
+\paragraph{Polling} The documentation recommends event-driven delivery, however the original
+game does not include a push channel. Consequently, several of our pages periodically request
+information from the server:
+
+\begin{itemize}
+  \item the chat refreshes messages every 5 seconds;
+  \item a fight checks its state every 5 seconds;
+  \item pages with a running action ping the session every 30 seconds;
+  \item the labyrinth updates its sources every 60 seconds.
+\end{itemize}
+
+\noindent Each tick in the system corresponds to a PHP dispatch, a request to the original
+server, and a wake-up of the radio module. There are several established protocols in place to
+ensure the cost is managed effectively. The \q{setTimeout} function in \q{fight.js} restarts
+only after the response is received, and therefore does not process two requests
+simultaneously. In contrast, the \q{setInterval} function continues to fire even during
+periods of network latency. The \q{timer.js} tool, which is used to count down in a laborious
+environment, functions independently and does not require any external requests. It should be
+noted that a page that is not visible does not require updates. The \q{visibilitychange}-event
+is an efficient method of pausing polling:
+
+\begin{lstlisting}
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    clearTimeout(window.checkStateTimer);
+  } else {
+    window.checkState();
+\end{lstlisting}
+
+\paragraph{Background Work} Laravel queues also function effectively on the device. The queue
+worker operates in a dedicated background lane of the runtime, ensuring that jobs do not
+hinder the functionality of the WebView. Our chat listener utilises this function, which
+operates by maintaining an open connection to the original game stream for up to 25 seconds.
+In addition, it efficiently converts incoming scripts into notifications and automatically
+adjusts its transmission to ensure optimal performance. A random generation key should be
+present in the cache, this would allow us to either halt the chain or replace it following a
+new login:
+
+\begin{lstlisting}
+// app/Jobs/ListenStream.php
+public static function start(string $sessionId): void
+{
+  $generation = bin2hex(random_bytes(8));
+  Cache::forever(self::CACHE_KEY, $generation);
+  static::dispatch($generation, $sessionId);
+}
+
+public function handle(): void
+{
+  if (Cache::get(self::CACHE_KEY)
+      !== $this->generation) {
+    return; // the chain was replaced
+  }
+  // ... a long request with CURLOPT_TIMEOUT => 25
+  static::dispatch($this->generation,
+      $this->sessionId)
+    ->delay(now()->addSeconds(5));
+}
+\end{lstlisting}
+
+\noindent For work that a user waits for on a native screen, the documentation recommends
+\q{AsyncTask} instead. It runs a static closure on a background PHP thread and returns the
+result to the component. Every task ends in \q{finished()} or \q{failed()} (including a
+timeout of 60 seconds by default), but it isn't a queued job: it doesn't survive the
+application being closed. Durable work belongs to queues, and the result of a task should stay
+small (for example, a path to a file instead of its content).
+
+\paragraph{Measuring} Guesses about performance are often wrong, so we measure before
+optimizing. Chrome DevTools (\q{chrome://inspect}) shows the timing of every request from the
+WebView, \q{Log::debug()} with \q{microtime()} shows how long a parser takes, and
+\q{php artisan native:tail android --follow} streams these logs from the device. The
+measurement has to be done on a real phone over a mobile network: an emulator on a
+development machine hides both the slow CPU and the slow network.

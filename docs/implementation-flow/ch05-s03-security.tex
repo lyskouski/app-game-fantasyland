@@ -1,0 +1,113 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\subsection{Checking Security}
+\markboth{Prototyping}{Checking Security}
+
+A mobile application runs on a device that we don't control. Its owner can unpack the bundle,
+other applications share the same phone, the network may belong to a café, and our WebView
+shows content written by other players. Let's go through these risks one by one.
+
+\paragraph{The Bundle} The application package can be unpacked, so its PHP code and \q{.env}
+are effectively public. Nothing secret should be shipped: API keys of third-party services
+belong on a server, which the application calls with a user token. The keys listed in
+\q{cleanup\_env\_keys} are removed from \q{.env} during bundling, and the files listed in
+\q{cleanup\_exclude\_files} (sessions, cache, logs of the development machine) are left out:
+
+\begin{lstlisting}
+// config/nativephp.php
+'cleanup_env_keys' => [
+  'AWS_*', 'GITHUB_*', 'DO_SPACES_*',
+  '*_SECRET', 'DB_PASSWORD', 'DB_USERNAME',
+],
+'cleanup_exclude_files' => [
+  'storage/framework/sessions',
+  'storage/framework/cache',
+  'storage/framework/testing',
+],
+\end{lstlisting}
+
+\noindent The list has to be extended when a new key appears (e.g., \q{MAIL\_PASSWORD}).
+\q{APP\_DEBUG} must be \q{false} in a release build. Otherwise, an exception page shows the
+stack trace and the configuration to anyone who triggers an error.
+
+\paragraph{Keys and Secrets} Since version 4, each installation gets its own \q{APP\_KEY},
+which is kept in the Keychain (iOS) or the Keystore (Android). Laravel encryption
+(\q{encrypt()}, encrypted casts, \q{SESSION\_ENCRYPT}) therefore works without a key shared by
+all installations. Our \q{SecureStorage}-service relies on it: it encrypts the credentials by
+\q{encrypt()} and stores them in files. The key moved to the device keystore after an update
+of NativePHP, so the old files can't be decrypted anymore, and the service removes them:
+
+\begin{lstlisting}
+// app/Services/SecureStorage.php
+try {
+  return decrypt($encrypted);
+} catch (DecryptException) {
+  unlink($path); // old APP_KEY
+  return null;
+\end{lstlisting}
+
+\noindent According to the documentation, the \q{SecureStorage} facade should be used for
+small secrets, such as passwords and tokens. The system keystore itself is responsible for
+storing the value (with the Keychain on iOS and encrypted shared preferences on Android
+serving this function). On iOS, it is also possible to restrict it to an unlocked device.
+Furthermore, it does not synchronize with iCloud or restore to another phone. Android does not
+recognize this option because the values are readable whenever the application is running:
+
+\begin{lstlisting}
+use Native\Mobile\Facades\SecureStorage;
+use Native\Mobile\SecureStorageAccessibility;
+
+SecureStorage::set('password', $password,
+  SecureStorageAccessibility::WhenUnlocked);
+$password = SecureStorage::get('password');
+SecureStorage::delete('password');
+\end{lstlisting}
+
+\noindent There are other places where secrets are stored. The cookie file of the original
+game (\q{storage/cookie.txt}) is a ticket to the player's account, and it is kept in plain
+text. The application sandbox protects it from other applications, but not from a rooted
+device. Moreover, data that exists only on the device is lost together with the device, so
+anything long-lived belongs on a server.
+
+\paragraph{The Network} All requests to the original game go over HTTPS, but encryption alone
+isn't enough: the client must also verify the certificate of the server. Our proxy disables
+the verification (\q{CURLOPT\_SSL\_VERIFYPEER} and \q{CURLOPT\_SSL\_VERIFYHOST} are
+\q{false}). In a public Wi-Fi network, it allows an attacker to impersonate the server and
+read the login and the password. The usual reason for such a setting is a missing list of
+certificate authorities in the embedded PHP. The proper fix is to ship a CA bundle with the
+application and point cURL to it:
+
+\begin{lstlisting}
+curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, true);
+curl_setopt($curl, CURLOPT_SSL_VERIFYHOST, 2);
+curl_setopt($curl, CURLOPT_CAINFO,
+  resource_path('certs/cacert.pem'));
+\end{lstlisting}
+
+\paragraph{The WebView} A WebView operates on the application origin, and in the PHP mode, it is able to call the bridge. Any script that is uploaded to a page will run with the same rights as our own scripts. The system is capable of calling native functions, sending requests to our controllers within the player's session, and reading all the content on the page. Therefore, it is imperative that remote pages and HTML from users are treated as untrusted.
+
+This is relevant for us, because the messages of the chat and the forum come from other
+players, and our templates print them as HTML (\q{\{!! \$item->message !!\}}). An allow-list of
+\q{strip\_tags()} isn't enough here: it keeps formatting tags together with their attributes,
+so an \q{onclick}-handler inside a \q{<b>}-tag would survive. Such content needs a real HTML
+sanitizer, which removes everything except known tags and known attributes. The consequences
+of a single injected script are easy to underestimate. For example, our login page fills the
+password field from the stored credentials (\q{value="\{\{ \$password \}\}"}), so a script
+that opens this page in the background can read the password. A safer login form never
+renders a stored password. It submits a flag instead, and the controller takes the password
+from the storage itself.
+
+\noindent Browser features are also of assistance. It should be noted that links to other
+hosts are opened in the system browser rather than in our WebView. A Content Security Policy
+header restricts the execution of scripts to those originating from the application itself.
+This feature prevents inline handlers, such as \q{onclick}, from being injected into HTML. It
+is advisable to move our inline scripts into separate files, in accordance with best practice.
+
+\paragraph{Permissions and Plugins} The principle of least privilege applies to the device
+too. The \q{permissions}-section of \q{config/nativephp.php} is empty in our application,
+because none of our features needs the camera, the location, or the microphone. Every new
+permission is a question on the screen of the user and a line in the review of the stores, so
+it should be added only together with a feature that needs it. The plugin allow-list in
+\q{NativeServiceProvider::plugins()} serves the same purpose for code: a Composer dependency
+can't bring native code or new permissions without our explicit consent.

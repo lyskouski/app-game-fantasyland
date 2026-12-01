@@ -1,0 +1,231 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\subsection{Extending by Plugins} \label{notes}
+\markboth{Prototyping}{Extending by Plugins}
+
+The shell from \cref{native-components} provides native navigation, the rest of the
+application still behaves like a framed website. The phone screen turns off while we wait for
+a fight, purchases pass silently and captchas in the labyrinth go unnoticed until the
+character stops moving. Let's fix these issues step by step. First, we will use a third-party
+plugin to keep the screen awake, then we will show toasts and vibrate from controllers, and
+finally we will do the same from JavaScript without making a request to the server.
+
+The internals of plugins and bridge functions are described in \cref{nativephp}; here we only
+use them.
+
+
+\subsubsection{Keeping the Screen Awake}
+
+The core package has no API for the screen wake lock, so we need a plugin. The
+\q{srwiez/nativephp-mobile-screen}-package provides it. A plugin is a Composer package, but
+it isn't compiled into the build until we allow it explicitly. The same applies to the
+\q{nativephp/mobile-ui}-plugin, which we registered for the shell earlier:
+
+\begin{lstlisting}[language=terminal]
+$ composer require srwiez/nativephp-mobile-screen
+$ php artisan native:plugin:register \
+    srwiez/nativephp-mobile-screen
+$ php artisan native:plugin:list
+\end{lstlisting}
+
+\noindent The registration adds the plugin's service provider to the allow-list:
+
+\begin{lstlisting}
+// app/Providers/NativeServiceProvider.php
+public function plugins(): array
+{
+  return [
+    \Native\Mobile\UI\NativeUIServiceProvider::class,
+    \SRWieZ\NativePHP\Mobile\Screen\
+      ScreenServiceProvider::class,
+  ];
+}
+\end{lstlisting}
+
+\noindent Where should we call it? The wake lock should last as long as the application is
+open, and that is exactly the lifetime of our shell. Its \q{mount()}-method runs once, when
+the screen is opened, so we add the call there:
+
+\begin{lstlisting}
+// app/NativeComponents/HomeShell.php
+use SRWieZ\NativePHP\Mobile\Screen\Facades\Screen;
+
+public function mount(): void
+{
+  Screen::keepAwake();
+}
+\end{lstlisting}
+
+
+\subsubsection{Notifying from Controllers}
+
+As controllers run in the same embedded PHP runtime as the shell, they can call device facades directly. For example, they can use a toast to confirm a purchase of a rune:
+
+\begin{lstlisting}
+// app/Http/Controllers/InfoController.php
+use Native\Mobile\Facades\Dialog;
+
+public function addUmEffect()
+{
+  $data = request()->post();
+  $html = $this->get('cgi/add_um_effect.php', $data);
+  Notification::addIfExists($html);
+  Dialog::toast('Rune purchased successfully!');
+  return $this->indexPost(
+    [self::OPTION => self::TYPE_RUNES]);
+}
+\end{lstlisting}
+
+\noindent The same approach works for messages of the game itself. The original server sends
+them with HTML formatting, while a native toast shows plain text only. Therefore, we keep a
+formatted copy for the page and pass a cleaned one to the toast:
+
+\begin{lstlisting}
+// app/Models/Notification.php
+self::create([
+  'message' => strip_tags($message,
+    ['<b>', '<i>', '<strong>', '<em>']),
+  'channel' => $channel,
+]);
+Dialog::toast(strip_tags(
+  str_replace('&nbsp;', ' ', $message)));
+\end{lstlisting}
+
+\noindent Training in the arena takes a while, and players usually lock their phones during
+this time. A short vibration confirms that the training is finished:
+
+\begin{lstlisting}
+// app/Http/Controllers/ArenaController.php
+use Native\Mobile\Facades\Device;
+// ...
+Device::vibrate();
+\end{lstlisting}
+
+\noindent What happens when we open these pages in a desktop browser by
+\q{php artisan serve}? Nothing special. The facades check
+\q{function\_exists('nativephp\_call')} before every call and do nothing outside of the
+device, so we don't need any mocks or conditions, either in development or in tests.
+
+
+\subsubsection{Notifying from JavaScript}
+
+The captcha in the labyrinth is a different matter. The page polls the original game using
+JavaScript, and the CAPTCHA may appear at any moment. As no controller of ours is involved,
+there is no place for a facade. We could add a request to a controller that only vibrates, but
+the bridge allows us to call the device directly from the page.
+
+The bridge is a JavaScript module inside the \q{nativephp/mobile}-package. We map it to a
+short alias by the \q{imports}-field of \q{package.json}:
+
+\begin{lstlisting}
+// package.json
+"imports": {
+  "#nativephp":
+    "./vendor/nativephp/mobile/resources/dist/native.js"
+}
+\end{lstlisting}
+
+\noindent Vite resolves the alias during the build and bundles the module with our script,
+so the call takes a single line:
+
+\begin{lstlisting}
+// resources/js/labyrinth.js
+import { Device } from '#nativephp';
+
+function parse(text) {
+  // ...
+  if (text.includes('parent.no_combat.ShowCod()')) {
+    ge('cod').style.display = 'block';
+    ge('codInput').focus();
+    void Device.vibrate().catch(() => {});
+  }
+}
+\end{lstlisting}
+
+\noindent Why do we need the \q{catch} part? The module isn't a direct channel to Kotlin or
+Swift. Each function is a \q{BridgeCall()}, which sends a \q{POST}-request to the
+\q{/\_native/api/call}-route of the package, and its controller calls \q{nativephp\_call()}
+on the PHP side. This explains the behavior that we see:
+
+\begin{itemize}
+  \item The call is asynchronous and returns a promise. In a desktop browser, the route
+  answers with an error, the promise is rejected, and the empty \q{catch} keeps the console
+  clean.
+  \item The request goes through the \q{web}-middleware, so the page must contain the CSRF
+  token in a \q{<meta name="csrf-token">}-tag.
+  \item The other core functions are available in the same way: \q{Dialog} (\q{alert},
+  \q{toast}), \q{Device} (\q{getInfo}, \q{getBatteryInfo}), \q{Camera}, \q{Biometric},
+  \q{Geolocation}, \q{Scanner}, and \q{Microphone}. Plugins are reached by name, e.g.,
+  \q{BridgeCall('MobileScreen.KeepAwake', \{enabled: true\})}.
+\end{itemize}
+
+
+\subsubsection{Choosing the Side}
+
+We have now reached native functions in three ways: : via a native screen, a controller or a
+page script. Each new feature raises the same two questions: where does the screen live, and
+which side makes the call? Let's address these questions using the recommendations of the
+NativePHP documentation\footnote{\url{https://nativephp.com/docs/mobile/4}} and what we have
+learned so far.
+
+Since version 4, NativePHP has treated native screens as the default and WebViews as opt-in.
+According to the documentation, the WebView should be used in three cases: for content-heavy
+pages or an existing web UI (Blade, Livewire, Vue or React), for hybrid screens where native
+chrome surrounds web content, and for a full-screen takeover. Our application is the first
+case. Hundreds of pages are parsed from the original game and rewriting them as native
+elements would delay the release by several months. Therefore, we keep them in the WebView and
+only make the frame native.
+
+However, the WebView comes at a price. In PHP mode, each WebView boots its own PHP context
+when mounted, meaning the first page loads more slowly than a native screen. The system
+WebView on Android is updated separately from the application, and older engines lack some of
+the modern CSS that Tailwind relies on. Additionally, a web page must address accessibility
+issues independently (e.g. focus handling, back gesture, system font size), whereas a native
+control inherits these features.
+
+The migration doesn't have to be done all at once. A screen can be transitioned from WebView
+to native elements one at a time when it becomes worthwhile.
+
+\paragraph{PHP or JavaScript} The documentation refers to PHP facades as the primary path:
+every native API is available as a facade and the JavaScript library mirrors these, using the
+PHP side under the hood. The library is particularly useful for single-page applications (Vue,
+React), which rarely communicate with controllers. For server-rendered pages like ours, the
+choice depends on where the event occurs:
+
+\begin{itemize}
+  \item \textbf{PHP facade} -- when the trigger is a server outcome (a successful purchase,
+  a new message, a training that started). The page stays a plain Blade template without any
+  JavaScript, and the call is covered by the same feature tests as the controller.
+  \item \textbf{JavaScript bridge} -- when the trigger exists only in the browser (a polling
+  result, a timer, a gesture). It saves a round trip to a controller that would do nothing but
+  call a facade.
+  \item \textbf{Native component} -- when we need a platform control (a tab bar, a bottom
+  sheet, a native list) or a state that outlives the pages of the WebView (the active tab, the
+  wake lock).
+\end{itemize}
+
+\noindent A toast and a vibration are 'fire-and-forget' calls. However, the camera, scanner,
+biometrics and geolocation are different in that the call only initiates an action and the
+result arrives later as an event. The receiver should be the party that initiated the call.
+A native screen subscribes to the event using the \q{\#[On]}-attribute, a Livewire component
+in a WebView uses the \q{\#[OnNative]}-attribute, and a page script uses the \q{On()}-function
+of the same JavaScript module, which takes the class name of the PHP event:
+
+\begin{lstlisting}
+import { Camera, Events, On, Off } from '#nativephp';
+
+const onPhoto = (payload) => {
+  ge('avatar').src = payload.path;
+};
+On(Events.Camera.PhotoTaken, onPhoto);
+await Camera.getPhoto();
+// later, when the page is closed
+Off(Events.Camera.PhotoTaken, onPhoto);
+\end{lstlisting}
+
+\noindent Two details are easy to miss. Events are delivered only to the screen on top, and
+missed events aren't replayed, so a screen that comes back to the foreground should reload its
+state rather than wait for them. Moreover, features such as the camera must be enabled in the
+\q{permissions}-section of \q{config/nativephp.php} (followed by \q{native:install --force}),
+otherwise the call fails silently.
