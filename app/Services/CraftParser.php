@@ -1,4 +1,5 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
@@ -6,25 +7,26 @@ namespace App\Services;
 
 class CraftParser
 {
-    public function parse(string $html) {
+    public function parse(string $html)
+    {
         $craft = [];
         if (preg_match_all(
             '/<BUTTON[^>]+onClick=\'regimeTo\(([^)]+)\)[^>]*>([^<]+)<\/BUTTON>/ui',
             $html,
             $matches,
-            PREG_SET_ORDER
+            PREG_SET_ORDER,
         )) {
             foreach ($matches as $m) {
                 $expr = $m[1];
                 $title = trim($m[2]);
                 $id = null;
                 if (preg_match('/^\d+$/', $expr)) {
-                    $id = (int)$expr;
+                    $id = (int) $expr;
                 } else {
                     if (preg_match('/^(\d+)\s*\+\s*(\d+)$/', $expr, $em)) {
-                        $id = (int)$em[1] + (int)$em[2];
+                        $id = (int) $em[1] + (int) $em[2];
                     } else {
-                        $id = @eval('return ' . $expr . ';');
+                        $id = @eval('return '.$expr.';');
                     }
                 }
                 if ($id !== null) {
@@ -32,18 +34,20 @@ class CraftParser
                 }
             }
         }
+
         return ['craft' => $craft, 'recipes' => $this->getRecipes($html)];
     }
 
-    protected function getRecipes($html) {
+    protected function getRecipes($html)
+    {
         $hasRecipes = preg_match_all('/<TR>(.*?)<\/TR>/s', $html, $rows, PREG_SET_ORDER);
-        if (!$hasRecipes) {
+        if (! $hasRecipes) {
             return [];
         }
         $recipes = [];
         foreach ($rows as $row) {
             $tr = $row[1];
-            if (strpos($tr, "startWork(") === false && strpos($tr, "startWorkCount(") === false) {
+            if (strpos($tr, 'startWork(') === false && strpos($tr, 'startWorkCount(') === false) {
                 continue;
             }
             $src = '';
@@ -56,14 +60,14 @@ class CraftParser
             // Get recipe id
             $id = null;
             if (preg_match('/startWork\((\d+)\)/', $tr, $idMatch)) {
-                $id = (int)$idMatch[1];
+                $id = (int) $idMatch[1];
             } elseif (preg_match('/startWorkCount\((\d+),/', $tr, $idMatch)) {
-                $id = (int)$idMatch[1];
+                $id = (int) $idMatch[1];
             }
             // Get count (prefer bracket in title, else button/input value)
             $count = 1;
             if (preg_match('/\[(\d+)\]/', $tr, $bracketMatch)) {
-                $count = (int)$bracketMatch[1];
+                $count = (int) $bracketMatch[1];
             }
             // Get time
             $time = '';
@@ -85,10 +89,11 @@ class CraftParser
                     'src' => $src,
                     'id' => $id,
                     'time' => $time,
-                    'receipt' => $receiptStr
+                    'receipt' => $receiptStr,
                 ];
             }
         }
+
         return $recipes;
     }
 }

@@ -1,11 +1,12 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
 namespace App\Services;
 
-use App\Settings\Defines;
 use App\Services\Helpers\Effects;
+use App\Settings\Defines;
 
 class InfoParser
 {
@@ -17,7 +18,7 @@ class InfoParser
         if (preg_match(
             "/<font class='cp'[^>]*>([^<]+)<\/font>\s*<font[^>]*>\[<\/font><span class='cp'[^>]*>([^<]+)<\/span><font[^>]*>\]<\/font>:&nbsp;<font[^>]*><b>([A-Z])<\/b><\/font><font[^>]*><b>([A-Z])<\/b><\/font>/u",
             $html,
-            $matches
+            $matches,
         )) {
             // $matches[1]: name, $matches[2]: level/exp, $matches[3]: alignment1, $matches[4]: alignment2
             $userInfo = sprintf('%s [%s]: %s%s', $matches[1], $matches[2], $matches[3], $matches[4]);
@@ -28,14 +29,15 @@ class InfoParser
             preg_match('/name=["\']?(\d+)["\']?/i', $input, $name);
             preg_match('/src=["\']?([^"\'> ]+)["\']?/i', $input, $src);
             preg_match('/title=["\']?([^"\'>]+)["\']?/i', $input, $title);
-            if (isset($name[1]) && isset($src[1]) && isset($title[1])) {
+            if (isset($name[1], $src[1], $title[1])) {
                 $result[] = [
                     'key' => $name[1],
-                    'image' => Defines::URL . $src[1],
+                    'image' => Defines::URL.$src[1],
                     'value' => $title[1],
                 ];
             }
         }
+
         return [
             'data' => $result,
             'user' => $userInfo,
@@ -48,26 +50,27 @@ class InfoParser
             'calendar' => $this->getCalendar($html),
             'income' => $this->getIncomeMailbox($html),
             'outcome' => $this->getOutcomeMailbox($html),
-            'notes' => $this->getNotes($html)
+            'notes' => $this->getNotes($html),
         ];
     }
 
     private function getCalendar(string $html): array
     {
         $calendar = [
-            ['images/clans/hunters_small.gif', 'Неделя Охотника (+1 к охоте)', ''],
-            ['images/clans/druids_small.gif', 'Неделя Собирателя (+1 к добыче)', ''],
-            ['images/clans/fighters_small.gif', 'Неделя Бойца (+1 монета)', ''],
-            ['images/clans/thinkers_small.gif', 'Неделя Мудреца (+1 монета)', ''],
-            ['images/clans/merch_small.gif', 'Неделя Купца (+1 к торговле)', ''],
-            ['images/clans/miners_capital_small.gif', 'Неделя Шахтёра (+1 к добыче)', '']
+            ['images/clans/hunters_small.gif',        'Неделя Охотника (+1 к охоте)',    ''],
+            ['images/clans/druids_small.gif',         'Неделя Собирателя (+1 к добыче)', ''],
+            ['images/clans/fighters_small.gif',       'Неделя Бойца (+1 монета)',        ''],
+            ['images/clans/thinkers_small.gif',       'Неделя Мудреца (+1 монета)',      ''],
+            ['images/clans/merch_small.gif',          'Неделя Купца (+1 к торговле)',    ''],
+            ['images/clans/miners_capital_small.gif', 'Неделя Шахтёра (+1 к добыче)',    ''],
         ];
         foreach ($calendar as &$item) {
             if (strpos($html, $item[0]) !== false) {
                 $item[2] = 'main--light';
             }
-            $item[0] = Defines::URL . $item[0];
+            $item[0] = Defines::URL.$item[0];
         }
+
         return $calendar;
     }
 
@@ -78,9 +81,9 @@ class InfoParser
         if (preg_match_all($pattern, $html, $matches)) {
             foreach (array_keys($matches[0]) as $key) {
                 $date = $matches[1][$key];
-                $toRead = (bool)$matches[2][$key];
+                $toRead = (bool) $matches[2][$key];
                 $messageText = $matches[3][$key];
-                $id = (int)$matches[4][$key];
+                $id = (int) $matches[4][$key];
                 if (preg_match('/от\\s+([^:]+):\\s*(.+)/u', $messageText, $authorMatches)) {
                     $author = trim($authorMatches[1]);
                     $content = trim($authorMatches[2]);
@@ -98,7 +101,7 @@ class InfoParser
                 ];
             }
         }
-        usort($mailbox, function ($a, $b) {
+        usort($mailbox, static function ($a, $b) {
             return strcmp($b['date'], $a['date']);
         });
 
@@ -125,7 +128,7 @@ class InfoParser
                 ];
             }
         }
-        usort($mailbox, function ($a, $b) {
+        usort($mailbox, static function ($a, $b) {
             return strcmp($b['date'], $a['date']);
         });
 
@@ -135,16 +138,17 @@ class InfoParser
     private function getNotes(string $html): string
     {
         $pattern = '<textarea name="notes" id="notes" class="textarea" maxlength="25000" style="width:550px; height: 400px;">';
+
         return explode('</textarea>', explode($pattern, $html)[1])[0];
     }
 
     private function formatDate(string $date): string
     {
         $dateTime = \DateTime::createFromFormat('Y-m-d H:i:s', $date);
-        if (!$dateTime) {
+        if (! $dateTime) {
             return $date;
         }
-        $today = new \DateTime();
+        $today = new \DateTime;
         $today->setTime(0, 0, 0);
         $messageDate = clone $dateTime;
         $messageDate->setTime(0, 0, 0);
@@ -152,13 +156,23 @@ class InfoParser
             return $dateTime->format('H:i');
         }
         $months = [
-            1 => 'Янв', 2 => 'Фев', 3 => 'Мар', 4 => 'Апр',
-            5 => 'Май', 6 => 'Июн', 7 => 'Июл', 8 => 'Авг',
-            9 => 'Сен', 10 => 'Окт', 11 => 'Ноя', 12 => 'Дек'
+            1 => 'Янв',
+            2 => 'Фев',
+            3 => 'Мар',
+            4 => 'Апр',
+            5 => 'Май',
+            6 => 'Июн',
+            7 => 'Июл',
+            8 => 'Авг',
+            9 => 'Сен',
+            10 => 'Окт',
+            11 => 'Ноя',
+            12 => 'Дек',
         ];
-        $day = (int)$dateTime->format('d');
-        $month = (int)$dateTime->format('m');
-        return $day . ' ' . $months[$month];
+        $day = (int) $dateTime->format('d');
+        $month = (int) $dateTime->format('m');
+
+        return $day.' '.$months[$month];
     }
 
     public function getMessage(string $html): array
@@ -177,6 +191,7 @@ class InfoParser
         if (preg_match('/window\.open\(\"([^"]+)/u', $html, $linkMatches)) {
             $result['url'] = $linkMatches[1];
         }
+
         return $result;
     }
 
@@ -184,18 +199,23 @@ class InfoParser
     {
         $result = ['notification' => '', 'timer' => 0, 'title' => '', 'message' => ''];
         $data = explode('</SCRIPT>', explode('<script>st = InsertTimer(', $html)[0]);
-        if (sizeof($data) > 1) {
-            $result['notification'] = trim(strip_tags($data[sizeof($data) - 1]));
+        if (count($data) > 1) {
+            $result['notification'] = trim(strip_tags($data[count($data) - 1]));
         }
         if (preg_match('/InsertTimer\(\s*(\d+)\s*,/u', $html, $matches)) {
-            $result['timer'] = (int)$matches[1];
+            $result['timer'] = (int) $matches[1];
         }
-        if (preg_match("/GetBlockTitle\('([^']+)'\)[^<]*?<\/SCRIPT>\s*<div[^>]*style=\"text-align: left\"/su", $html, $matches)) {
+        if (preg_match(
+            "/GetBlockTitle\('([^']+)'\)[^<]*?<\/SCRIPT>\s*<div[^>]*style=\"text-align: left\"/su",
+            $html,
+            $matches,
+        )) {
             $result['title'] = $matches[1];
         }
         if (preg_match('/<div[^>]*style="text-align: left"[^>]*>(.+?)<\/div>/su', $html, $matches)) {
             $result['message'] = trim($matches[1]);
         }
+
         return $result;
     }
 
@@ -209,6 +229,7 @@ class InfoParser
         if (preg_match('/<TABLE><TR><TD><b>Эффекты:<\/b>.*?<\/TABLE>/s', $html, $effectsSection)) {
             $effects = $this->parseAwardsOrEffects($effectsSection[0], true);
         }
+
         return [
             'awards' => $awards,
             'effects' => $effects,
@@ -218,7 +239,7 @@ class InfoParser
     private function parseAwardsOrEffects(string $content, bool $isEffects = false): array
     {
         $result = [];
-        $effectsHelper = new Effects();
+        $effectsHelper = new Effects;
         if (preg_match_all('/<IMG\s+src="([^"]+)"\s+title="([^"]+)"/s', $content, $matches)) {
             foreach (array_keys($matches[0]) as $key) {
                 $src = $matches[1][$key];
@@ -233,29 +254,34 @@ class InfoParser
                 $effect = '';
                 $time = '';
                 foreach ($lines as $line) {
-                    if (preg_match('/^[+\-]/', $line)) {
-                        $effect = $line;
-                        break;
+                    if (! preg_match('/^[+\-]/', $line)) {
+                        continue;
                     }
+
+                    $effect = $line;
+                    break;
                 }
                 $item = [
-                    'image' => Defines::URL . $image,
+                    'image' => Defines::URL.$image,
                     'title' => $title,
                     'effect' => $effectsHelper->getImage($effect),
                     'time' => null,
                 ];
                 if ($isEffects) {
                     foreach ($lines as $line) {
-                        if (preg_match('/Закончится через\s+(.+)/u', $line, $timeMatches)) {
-                            $time = $timeMatches[1];
-                            break;
+                        if (! preg_match('/Закончится через\s+(.+)/u', $line, $timeMatches)) {
+                            continue;
                         }
+
+                        $time = $timeMatches[1];
+                        break;
                     }
                     $item['time'] = $time;
                 }
                 $result[] = $item;
             }
         }
+
         return $result;
     }
 
@@ -266,14 +292,15 @@ class InfoParser
         if (preg_match_all($pattern, $html, $matches, PREG_SET_ORDER)) {
             foreach ($matches as $match) {
                 $effects[] = [
-                    'id' => (int)$match[4],
-                    'count' => (int)$match[3],
+                    'id' => (int) $match[4],
+                    'count' => (int) $match[3],
                     'image' => $match[1],
                     'type' => $match[5] ?? '',
                     'description' => stripslashes($match[2]),
                 ];
             }
         }
+
         return ['effects' => $effects];
     }
 
@@ -283,7 +310,7 @@ class InfoParser
         $sections = preg_split('/<i>([^<]+):<\/i>/', $html, -1, PREG_SPLIT_DELIM_CAPTURE);
         $currentTitle = '';
         for ($i = 0; $i < count($sections); $i++) {
-            if ($i % 2 == 1) {
+            if (($i % 2) == 1) {
                 $currentTitle = $sections[$i];
             } else {
                 $content = $sections[$i];
@@ -300,14 +327,17 @@ class InfoParser
                         $ratings[] = [
                             'title' => $currentTitle,
                             'rating' => $rating,
-                            'image_initial' => $imageInitial ? Defines::URL . 'images/medals/' . $imageInitial . '.gif' : '',
-                            'image_final' => Defines::URL . 'images/medals/' . $imageFinal . $extension,
+                            'image_initial' => $imageInitial
+                                ? Defines::URL.'images/medals/'.$imageInitial.'.gif'
+                                : '',
+                            'image_final' => Defines::URL.'images/medals/'.$imageFinal.$extension,
                         ];
                         $currentTitle = '';
                     }
                 }
             }
         }
+
         return ['ratings' => $ratings];
     }
 
@@ -315,13 +345,13 @@ class InfoParser
     {
         $info = [
             [
-                'image' => Defines::URL . 'images/miscellaneous/hp.gif',
+                'image' => Defines::URL.'images/miscellaneous/hp.gif',
                 'title' => 'Жизнь',
                 'value' => null,
                 'update' => null,
-            ]
+            ],
         ];
-        $hpPattern = "/<TD id=hp1><font[^>]*>\\[<\\/font>([^<]+)<font[^>]*>\\]<\\/font><\\/TD>/u";
+        $hpPattern = '/<TD id=hp1><font[^>]*>\\[<\\/font>([^<]+)<font[^>]*>\\]<\\/font><\\/TD>/u';
         if (preg_match($hpPattern, $html, $hpMatches)) {
             $info[0]['value'] = trim($hpMatches[1]);
         }
@@ -347,7 +377,7 @@ class InfoParser
         if (preg_match_all($pattern, $html, $matches, PREG_SET_ORDER)) {
             foreach ($matches as $m) {
                 $row = [
-                    'image' => Defines::URL . str_replace('../', '', $m[1]),
+                    'image' => Defines::URL.str_replace('../', '', $m[1]),
                     'title' => $m[2],
                     'value' => trim($m[3]),
                     'update' => null,
@@ -360,6 +390,7 @@ class InfoParser
                 $info[] = $row;
             }
         }
+
         return ['info' => $info];
     }
 
@@ -387,19 +418,20 @@ class InfoParser
                 array_shift($effectsHtml);
                 $army[] = [
                     'name' => $name,
-                    'image' => Defines::URL . 'images/armies/' . $image,
+                    'image' => Defines::URL.'images/armies/'.$image,
                     'lvl' => $lvl,
                     'count' => $count,
                     'id' => $id,
                     'selected' => $selected,
                     'effects' => str_replace(
                         ['src=/', '%ba%', '%oa%', '%sa%'],
-                        ['src=' . Defines::URL],
-                        implode(', ', $effectsHtml)
+                        ['src='.Defines::URL],
+                        implode(', ', $effectsHtml),
                     ),
                 ];
             }
         }
+
         return ['army' => $army];
     }
 
@@ -407,7 +439,7 @@ class InfoParser
     {
         $playerImage = '';
         if (preg_match('/<img[^>]*src="([^"]*\/images\/players\/[^"]*)"[^>]*>/u', $html, $playerImageMatch)) {
-            $playerImage = Defines::URL . $playerImageMatch[1];
+            $playerImage = Defines::URL.$playerImageMatch[1];
         }
         $playerMoney = '';
         if (preg_match('/<span id="playerMoney">([^<]+)<\/span>/u', $html, $moneyMatch)) {
@@ -417,6 +449,7 @@ class InfoParser
         if (preg_match('/<span id="playerUM">([^<]+)<\/span>/u', $html, $umMatch)) {
             $playerUM = trim($umMatch[1]);
         }
+
         return [
             'stuff' => $this->getStuffSlots($html),
             'set' => $this->getStuffSets($html),
@@ -435,14 +468,14 @@ class InfoParser
         if (preg_match_all($pattern, $html, $matches)) {
             foreach (array_keys($matches[0]) as $key) {
                 $imgTag = $matches[0][$key];
-                $id = (int)$matches[1][$key];
+                $id = (int) $matches[1][$key];
                 $title = '';
                 if (preg_match("/title='(.*?)'/s", $imgTag, $titleMatch)) {
                     $title = $titleMatch[1];
                 }
                 $image = '';
                 if (preg_match("/src=[\"']([^\"']+)[\"']/", $imgTag, $srcMatch)) {
-                    $image = Defines::URL . str_replace('../', '', $srcMatch[1]);
+                    $image = Defines::URL.str_replace('../', '', $srcMatch[1]);
                 }
                 $stuff[$id] = [
                     'id' => $id,
@@ -451,6 +484,7 @@ class InfoParser
                 ];
             }
         }
+
         return $stuff;
     }
 
@@ -468,6 +502,7 @@ class InfoParser
                 ];
             }
         }
+
         return $sets;
     }
 
@@ -485,6 +520,7 @@ class InfoParser
                 ];
             }
         }
+
         return $scrolls;
     }
 
@@ -507,11 +543,12 @@ class InfoParser
                     $potions[] = [
                         'title' => $title,
                         'time' => $time,
-                        'image' => Defines::URL . str_replace('../', '', $src),
+                        'image' => Defines::URL.str_replace('../', '', $src),
                     ];
                 }
             }
         }
+
         return $potions;
     }
 
@@ -522,16 +559,16 @@ class InfoParser
         if (preg_match_all($pattern, $html, $matches)) {
             foreach (array_keys($matches[0]) as $key) {
                 $image = $matches[1][$key];
-                $count = (int)$matches[3][$key];
-                $id = (int)$matches[4][$key];
+                $count = (int) $matches[3][$key];
+                $id = (int) $matches[4][$key];
                 $wearArgument = $matches[5][$key];
                 $parts = preg_split('/<br>/i', $matches[2][$key]);
                 $title = '';
-                if (isset($parts[0]) && !empty($parts[0])) {
+                if (isset($parts[0]) && ! empty($parts[0])) {
                     $title = strip_tags($parts[0]);
                 }
                 $level = '';
-                if (isset($parts[1]) && !empty($parts[1])) {
+                if (isset($parts[1]) && ! empty($parts[1])) {
                     $level = $parts[1];
                 }
                 $description = '';
@@ -546,15 +583,16 @@ class InfoParser
                 $actions = ['wear', 'drink', 'read', 'use'];
                 $items[] = [
                     'id' => $id,
-                    'image' => Defines::URL . 'images/items/' . $image,
+                    'image' => Defines::URL.'images/items/'.$image,
                     'name' => $title,
                     'lvl' => $level,
-                    'effects' => str_replace('src=/', 'src=' . Defines::URL, $description),
+                    'effects' => str_replace('src=/', 'src='.Defines::URL, $description),
                     'count' => $count,
                     'wearable' => in_array($wearArgument, $actions, true),
                 ];
             }
         }
+
         return ['items' => $items];
     }
 
@@ -564,6 +602,7 @@ class InfoParser
         if (preg_match('/<span id=\'umValue\'>([^<]+)<\/span>/u', $html, $moneyMatch)) {
             $money = trim($moneyMatch[1]);
         }
+
         return $money;
     }
 }

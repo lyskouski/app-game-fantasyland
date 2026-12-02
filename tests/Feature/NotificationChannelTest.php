@@ -16,16 +16,20 @@ class NotificationChannelTest extends TestCase
     {
         Dialog::shouldReceive('toast')->twice();
 
-        $html = '<SCRIPT async="true">b("priv(Росомаха)тест common","Росомаха",15,15,2,1,0);</SCRIPT>'
-            . '<SCRIPT async="true">p();</SCRIPT>'
-            . '<SCRIPT async="true">a("test","Росомаха",15,15,2,1,54);</SCRIPT>';
+        $html =
+            '<SCRIPT async="true">b("priv(Росомаха)тест common","Росомаха",15,15,2,1,0);</SCRIPT>'
+            .'<SCRIPT async="true">p();</SCRIPT>'
+            .'<SCRIPT async="true">a("test","Росомаха",15,15,2,1,54);</SCRIPT>';
         preg_match_all('/<script\b[^>]*>(.*?)<\/script>/is', $html, $scripts);
         foreach ($scripts[1] as $script) {
             ListenStream::processScript($script, true);
         }
 
         $this->assertDatabaseCount('notifications', 2);
-        $this->assertDatabaseHas('notifications', ['message' => '<b>Росомаха:</b> priv(Росомаха)тест common', 'channel' => 0]);
+        $this->assertDatabaseHas('notifications', [
+            'message' => '<b>Росомаха:</b> priv(Росомаха)тест common',
+            'channel' => 0,
+        ]);
         $this->assertDatabaseHas('notifications', ['message' => '<b>Росомаха:</b> test', 'channel' => 54]);
     }
 

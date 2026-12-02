@@ -3,24 +3,20 @@
 namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Native\Mobile\UI\NativeUIServiceProvider;
+use SRWieZ\NativePHP\Mobile\Screen\ScreenServiceProvider;
 
 class NativeServiceProvider extends ServiceProvider
 {
     /**
      * Register services.
      */
-    public function register(): void
-    {
-        //
-    }
+    public function register(): void {}
 
     /**
      * Bootstrap services.
      */
-    public function boot(): void
-    {
-        //
-    }
+    public function boot(): void {}
 
     /**
      * The NativePHP plugins to enable.
@@ -29,13 +25,13 @@ class NativeServiceProvider extends ServiceProvider
      * This is a security measure to prevent transitive dependencies from
      * automatically registering plugins without your explicit consent.
      *
-     * @return array<int, class-string<\Illuminate\Support\ServiceProvider>>
+     * @return array<int, class-string<ServiceProvider>>
      */
     public function plugins(): array
     {
         return [
-            \Native\Mobile\UI\NativeUIServiceProvider::class,
-            \SRWieZ\NativePHP\Mobile\Screen\ScreenServiceProvider::class,
+            NativeUIServiceProvider::class,
+            ScreenServiceProvider::class,
         ];
     }
 }

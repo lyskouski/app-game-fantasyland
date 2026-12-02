@@ -1,4 +1,5 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
@@ -6,7 +7,8 @@ namespace App\Services;
 
 class QuestParser
 {
-    public function getQuest($html) {
+    public function getQuest($html)
+    {
         $result = [
             'title' => '',
             'description' => '',
@@ -22,12 +24,12 @@ class QuestParser
             $result['description'] = $matches[1];
         }
         if (preg_match('/parent\.mc\.tm\s*=\s*(\d+)/', $html, $matches)) {
-            $result['timer'] = (int)$matches[1];
+            $result['timer'] = (int) $matches[1];
         }
         if (preg_match_all('/parent\.mc\.msi\s*\(\s*"[^"]*"\s*,\s*"([^"]*)"\s*,/', $html, $matches, PREG_SET_ORDER)) {
             foreach ($matches as $match) {
-                if (!empty($result['description'])) {
-                    $result['description'] .= '<br />' . $match[1];
+                if (! empty($result['description'])) {
+                    $result['description'] .= '<br />'.$match[1];
                 } else {
                     $result['description'] = $match[1];
                 }
@@ -38,7 +40,7 @@ class QuestParser
             foreach ($matches as $match) {
                 $result['actions'][] = [
                     'text' => $match[1],
-                    'id' => (int)$match[2],
+                    'id' => (int) $match[2],
                     'extra' => $match[4],
                     'option' => '',
                     'confirm' => $match[3],
@@ -50,7 +52,7 @@ class QuestParser
             foreach ($matches as $match) {
                 $result['actions'][] = [
                     'text' => $match[1],
-                    'id' => (int)$match[2],
+                    'id' => (int) $match[2],
                     'extra' => $match[3],
                     'option' => '',
                 ];
@@ -67,6 +69,7 @@ class QuestParser
                 ];
             }
         }
+
         return $result;
     }
 }

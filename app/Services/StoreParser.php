@@ -1,4 +1,5 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
@@ -6,18 +7,27 @@ namespace App\Services;
 
 class StoreParser
 {
-    public function parseTitle(string $html) {
+    public function parseTitle(string $html)
+    {
         if (preg_match('#<B>([\s\S]*?)</B>\s*<B>\(\d+\)</B>\s*—\s*владелец\s+(.+?)<#i', $html, $m)) {
             $name = $m[1];
             $owner = $m[2];
+
             return "{$name} - владелец {$owner}";
         }
+
         return '';
     }
 
-    public function parseBuyStore(string $html) {
-        $hasForm = preg_match_all('#<tr[^>]*>[\s\S]*?<form[^>]*id=[\'"]*i(\d+)[\'"]*[^>]*>[\s\S]*?</form>[\s\S]*?</tr>#i', $html, $matches, PREG_SET_ORDER);
-        if (!$hasForm) {
+    public function parseBuyStore(string $html)
+    {
+        $hasForm = preg_match_all(
+            '#<tr[^>]*>[\s\S]*?<form[^>]*id=[\'"]*i(\d+)[\'"]*[^>]*>[\s\S]*?</form>[\s\S]*?</tr>#i',
+            $html,
+            $matches,
+            PREG_SET_ORDER,
+        );
+        if (! $hasForm) {
             return [];
         }
         $items = [];
@@ -56,16 +66,23 @@ class StoreParser
             if (preg_match("#name=['\"]?number['\"]?[^>]*value=['\"]?([^'\">\s]+)#i", $rowContent, $m)) {
                 $item['number'] = $m[1];
             }
-            if (!empty($item['good_id'])) {
+            if (! empty($item['good_id'])) {
                 $items[] = $item;
             }
         }
+
         return $items;
     }
 
-    public function parseSellStore(string $html) {
-        $hasTr = preg_match_all('#<tr[^>]*>[\s\S]*?<form[^>]*id=[\'"]*i(\d+)[\'"]*[^>]*>[\s\S]*?</form>[\s\S]*?</tr>#i', $html, $matches, PREG_SET_ORDER);
-        if (!$hasTr) {
+    public function parseSellStore(string $html)
+    {
+        $hasTr = preg_match_all(
+            '#<tr[^>]*>[\s\S]*?<form[^>]*id=[\'"]*i(\d+)[\'"]*[^>]*>[\s\S]*?</form>[\s\S]*?</tr>#i',
+            $html,
+            $matches,
+            PREG_SET_ORDER,
+        );
+        if (! $hasTr) {
             return [];
         }
         $items = [];
@@ -105,16 +122,23 @@ class StoreParser
             }
 
             // Only add items with required data
-            if (!empty($item['good_id'])) {
+            if (! empty($item['good_id'])) {
                 $items[] = $item;
             }
         }
+
         return $items;
     }
 
-    public function parseTentStore(string $html) {
+    public function parseTentStore(string $html)
+    {
         $items = [];
-        if (preg_match_all('#<OPTION[^>]*value=[\'"]?(\d+)[\'"]?[^>]*>([^<]*)</OPTION>#i', $html, $matches, PREG_SET_ORDER)) {
+        if (preg_match_all(
+            '#<OPTION[^>]*value=[\'"]?(\d+)[\'"]?[^>]*>([^<]*)</OPTION>#i',
+            $html,
+            $matches,
+            PREG_SET_ORDER,
+        )) {
             foreach ($matches as $match) {
                 $id = $match[1];
                 $name = trim($match[2]);
@@ -127,13 +151,20 @@ class StoreParser
                 }
             }
         }
-        usort($items, fn($a, $b) => strcmp($a['name'], $b['name']));
+        usort($items, static fn ($a, $b) => strcmp($a['name'], $b['name']));
+
         return $items;
     }
 
-    public function parseTents(string $html) {
+    public function parseTents(string $html)
+    {
         $items = [];
-        if (preg_match_all('#<b>\d+\.</b>\s*&nbsp;\s*<a[^>]*href=v_trade_load_shop\.php\?id=(\d+)[^>]*>([^<]+)</a>\s*&nbsp;\s*[\(\[]<span[^>]*>(\d+)</span>[\)\]]#i', $html, $matches, PREG_SET_ORDER)) {
+        if (preg_match_all(
+            '#<b>\d+\.</b>\s*&nbsp;\s*<a[^>]*href=v_trade_load_shop\.php\?id=(\d+)[^>]*>([^<]+)</a>\s*&nbsp;\s*[\(\[]<span[^>]*>(\d+)</span>[\)\]]#i',
+            $html,
+            $matches,
+            PREG_SET_ORDER,
+        )) {
             foreach ($matches as $match) {
                 $items[] = [
                     'id' => $match[1],
@@ -142,21 +173,29 @@ class StoreParser
                 ];
             }
         }
+
         return $items;
     }
 
-    public function parseSearch(string $html) {
+    public function parseSearch(string $html)
+    {
         $items = [];
-        if (preg_match_all('#<img[^>]*title=[\'"]([^\'"]+)[\'"][^>]*src=[\'"]([^\'"]+)[\'"][^>]*>[\s\S]*?expand\((\d+),\s*(\d+)\)#i', $html, $matches, PREG_SET_ORDER)) {
+        if (preg_match_all(
+            '#<img[^>]*title=[\'"]([^\'"]+)[\'"][^>]*src=[\'"]([^\'"]+)[\'"][^>]*>[\s\S]*?expand\((\d+),\s*(\d+)\)#i',
+            $html,
+            $matches,
+            PREG_SET_ORDER,
+        )) {
             foreach ($matches as $match) {
                 $items[] = [
                     'name' => str_replace('&nbsp;', ' ', trim($match[1])),
                     'image' => preg_replace('#^\.\./+#', '', $match[2]),
-                    'id' => (int)$match[3],
-                    'type' => (int)$match[4],
+                    'id' => (int) $match[3],
+                    'type' => (int) $match[4],
                 ];
             }
         }
+
         return $items;
     }
 }

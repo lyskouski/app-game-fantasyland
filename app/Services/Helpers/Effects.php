@@ -1,4 +1,5 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
@@ -18,6 +19,7 @@ class Effects
                 $item = preg_replace('/\s+/u', ' ', $item);
                 $results[] = $this->getImage($item);
             }
+
             return implode(' ', $results);
         }
 
@@ -68,14 +70,26 @@ class Effects
 
     private function buildImageTag(string $number, string $effect, string $str): string
     {
-        $imgBegin = '&nbsp;<img align=absmiddle width=14 height=14 src="' . Defines::URL . 'images/miscellaneous/';
+        $imgBegin = '&nbsp;<img align=absmiddle width=14 height=14 src="'.Defines::URL.'images/miscellaneous/';
 
         if (str_contains($effect, '|')) {
             [$effect1, $effect2] = explode('|', $effect);
-            return $number . $imgBegin . $effect1 . '.gif" title="' . $str . '" /><br />' .
-                   $number . $imgBegin . $effect2 . '.gif" title="' . $str . '" />';
+
+            return
+                $number
+                .$imgBegin
+                .$effect1
+                .'.gif" title="'
+                .$str
+                .'" /><br />'
+                .$number
+                .$imgBegin
+                .$effect2
+                .'.gif" title="'
+                .$str
+                .'" />';
         }
 
-        return $number . $imgBegin . $effect . '.gif" title="' . $str . '" />';
+        return $number.$imgBegin.$effect.'.gif" title="'.$str.'" />';
     }
 }

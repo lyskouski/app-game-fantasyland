@@ -1,4 +1,5 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
@@ -22,6 +23,7 @@ class ForumParser extends UserParser
                 ];
             }
         }
+
         return ['data' => $sections];
     }
 
@@ -33,16 +35,16 @@ class ForumParser extends UserParser
             if (empty(trim($row))) {
                 continue;
             }
-            if (!preg_match('/<A\s+HREF=[\'"]([^\'"]+)[\'"]\s*>([^<]+)<\/A>/i', $row, $linkMatch)) {
+            if (! preg_match('/<A\s+HREF=[\'"]([^\'"]+)[\'"]\s*>([^<]+)<\/A>/i', $row, $linkMatch)) {
                 continue;
             }
-            if (!preg_match('/<br><sub>\s*(.+?)\s*<\s*\/\s*sub>/is', $row, $descMatch)) {
+            if (! preg_match('/<br><sub>\s*(.+?)\s*<\s*\/\s*sub>/is', $row, $descMatch)) {
                 continue;
             }
-            if (!preg_match('/Автор\s+последнего\s+сообщения:\s*<b>([^<]+)<\/b>/i', $row, $authorMatch)) {
+            if (! preg_match('/Автор\s+последнего\s+сообщения:\s*<b>([^<]+)<\/b>/i', $row, $authorMatch)) {
                 continue;
             }
-            if (!preg_match('/Дата:\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/i', $row, $dateMatch)) {
+            if (! preg_match('/Дата:\s*(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})/i', $row, $dateMatch)) {
                 continue;
             }
             $items[] = [
@@ -53,6 +55,7 @@ class ForumParser extends UserParser
                 'time' => $dateMatch[1],
             ];
         }
+
         return $items;
     }
 
@@ -69,14 +72,18 @@ class ForumParser extends UserParser
         $pages = null;
         $id = null;
 
-        if (preg_match('/<TR ALIGN=CENTER HEIGHT=40 CLASS=Sub_FTableTitle><TD><B>([^<]+)<\/B><\/TD>/', $html, $titleMatch)) {
+        if (preg_match(
+            '/<TR ALIGN=CENTER HEIGHT=40 CLASS=Sub_FTableTitle><TD><B>([^<]+)<\/B><\/TD>/',
+            $html,
+            $titleMatch,
+        )) {
             $title = trim($titleMatch[1]);
         }
         if (preg_match('/for \s*\(.*i\s*=\s*1;\s*i\s*<=\s*(\d+)/', $html, $pagesMatch)) {
-            $pages = (int)$pagesMatch[1];
+            $pages = (int) $pagesMatch[1];
         }
         if (preg_match("/forum\.php\?rid=(\d+)/", $html, $idMatch)) {
-            $id = (int)$idMatch[1];
+            $id = (int) $idMatch[1];
         }
 
         foreach ($rowMatches as $i => $row) {
@@ -100,12 +107,13 @@ class ForumParser extends UserParser
                 'description' => $description,
             ];
         }
+
         return [
             'items' => $result,
             'title' => $title,
             'pages' => $pages,
             'id' => $id,
-            'hasForm' => str_contains($html, '<SCRIPT>ii(')
+            'hasForm' => str_contains($html, '<SCRIPT>ii('),
         ];
     }
 
@@ -139,7 +147,7 @@ class ForumParser extends UserParser
             $postContent = str_replace(
                 ['src="../images/', 'src="/images/'],
                 ['src="https://www.fantasyland.ru/images/', 'src="https://www.fantasyland.ru/images/'],
-                substr($afterScript, 0, $endMarker)
+                substr($afterScript, 0, $endMarker),
             );
             $items[] = [
                 'time' => $args[0],
@@ -153,6 +161,7 @@ class ForumParser extends UserParser
             $args = array_map('trim', $args);
             $back = "/cgi/forum.php?rid={$args[15]}&p={$args[16]}";
         }
+
         return [
             'items' => $items,
             'pages' => $this->parsePagingBlock($html),
@@ -167,7 +176,7 @@ class ForumParser extends UserParser
     private function parsePagingBlock(string $html): array
     {
         $pages = [];
-        if (!preg_match('/paging\s*\(([^)]+)\)/', $html, $match)) {
+        if (! preg_match('/paging\s*\(([^)]+)\)/', $html, $match)) {
             return $pages;
         }
         $args = explode(',', $match[1]);
@@ -175,13 +184,13 @@ class ForumParser extends UserParser
         if (count($args) < 6) {
             return $pages;
         }
-        list($posts_num, $per_page, $curr, $rid, $direction, $thread_id) = $args;
-        $posts_num = (int)$posts_num;
-        $per_page = (int)$per_page;
-        $curr = (int)$curr;
-        $rid = (int)$rid;
-        $direction = (int)$direction;
-        $thread_id = (int)$thread_id;
+        [$posts_num, $per_page, $curr, $rid, $direction, $thread_id] = $args;
+        $posts_num = (int) $posts_num;
+        $per_page = (int) $per_page;
+        $curr = (int) $curr;
+        $rid = (int) $rid;
+        $direction = (int) $direction;
+        $thread_id = (int) $thread_id;
 
         $pages_num = $posts_num % $per_page ? intval($posts_num / $per_page) + 1 : intval($posts_num / $per_page);
         $local_mod = $curr % 20;
@@ -192,21 +201,21 @@ class ForumParser extends UserParser
         if ($direction === 0) {
             // Forum direction
             $script_name = 'forum.php?';
-            if (!$local_mod) {
+            if (! $local_mod) {
                 $min = $curr - 19;
                 $max = $curr;
             } else {
                 $min = $curr - $local_mod + 1;
                 $max = $min + 19;
-                $max = ($max > $pages_num) ? $pages_num : $max;
+                $max = $max > $pages_num ? $pages_num : $max;
             }
         } else {
             // Thread direction
-            $script_name = 'f_show_thread.php?id=' . $thread_id . '&';
-            $celix = intval(($pages_num - $curr - ($pages_num - $curr) % 20) / 20);
-            $max = $pages_num - $celix * 20;
+            $script_name = 'f_show_thread.php?id='.$thread_id.'&';
+            $celix = intval(($pages_num - $curr - (($pages_num - $curr) % 20)) / 20);
+            $max = $pages_num - ($celix * 20);
             $min = $max - 19;
-            $min = ($min < 1) ? 1 : $min;
+            $min = $min < 1 ? 1 : $min;
 
             // Store celix for later condition checks
             $celix_pages_total = intval(($pages_num - ($pages_num % 20)) / 20);
@@ -218,7 +227,7 @@ class ForumParser extends UserParser
         if ($direction === 0) {
             $show_first = $curr > 20;
         } else {
-            $celix = intval(($pages_num - $curr - ($pages_num - $curr) % 20) / 20);
+            $celix = intval(($pages_num - $curr - (($pages_num - $curr) % 20)) / 20);
             $celix_pages_total = intval(($pages_num - ($pages_num % 20)) / 20);
             $show_first = $celix !== $celix_pages_total;
         }
@@ -226,38 +235,38 @@ class ForumParser extends UserParser
         if ($show_first) {
             $navLinks[] = [
                 'title' => 'Начало',
-                'url' => $script_name . 'rid=' . $rid . '&p=1',
+                'url' => $script_name.'rid='.$rid.'&p=1',
             ];
             $navLinks[] = [
                 'title' => '<<',
-                'url' => $script_name . 'rid=' . $rid . '&p=' . ($min - 1),
+                'url' => $script_name.'rid='.$rid.'&p='.($min - 1),
             ];
         }
 
         // Page numbers
         for ($i = $min; $i <= $max; $i++) {
             $navLinks[] = [
-                'title' => (string)$i,
-                'url' => $script_name . 'rid=' . $rid . '&p=' . $i,
+                'title' => (string) $i,
+                'url' => $script_name.'rid='.$rid.'&p='.$i,
             ];
         }
 
         // Last navigation (>> and Конец)
         if ($direction === 0) {
-            $show_last = $curr <= $pages_num - ($pages_num % 20);
+            $show_last = $curr <= ($pages_num - ($pages_num % 20));
         } else {
-            $celix = intval(($pages_num - $curr - ($pages_num - $curr) % 20) / 20);
+            $celix = intval(($pages_num - $curr - (($pages_num - $curr) % 20)) / 20);
             $show_last = $celix > 0;
         }
 
         if ($show_last) {
             $navLinks[] = [
                 'title' => '>>',
-                'url' => $script_name . 'rid=' . $rid . '&p=' . ($max + 1),
+                'url' => $script_name.'rid='.$rid.'&p='.($max + 1),
             ];
             $navLinks[] = [
                 'title' => 'Конец',
-                'url' => $script_name . 'rid=' . $rid . '&p=' . $pages_num,
+                'url' => $script_name.'rid='.$rid.'&p='.$pages_num,
             ];
         }
 

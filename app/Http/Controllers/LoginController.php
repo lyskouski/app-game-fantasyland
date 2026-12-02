@@ -1,4 +1,5 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
@@ -16,11 +17,13 @@ final class LoginController extends Controller
     {
         $html = $this->get('', []);
         preg_match('/guestlogin\.php\?t=([a-z0-9]+)/i', $html, $matches);
+
         return $matches[1] ?? null;
     }
 
-    private function bindOnError(string $html) {
-        if (preg_match("#<FONT COLOR='\\#FF0000'>(.*?)</FONT>#is", $html, $matches)) {;
+    private function bindOnError(string $html)
+    {
+        if (preg_match("#<FONT COLOR='\\#FF0000'>(.*?)</FONT>#is", $html, $matches)) {
             return view('login', [
                 'error' => $matches[1],
                 'timestamp' => $this->getTimestamp(),
@@ -28,6 +31,7 @@ final class LoginController extends Controller
                 'password' => '',
             ]);
         }
+
         return null;
     }
 
@@ -41,10 +45,12 @@ final class LoginController extends Controller
     private function home()
     {
         $shellExists = Cache::get(HomeShell::SHELL_PID_KEY) === getmypid();
+
         return redirect($shellExists ? '/cgi/no_combat.php' : '/shell/home');
     }
 
-    public function index() {
+    public function index()
+    {
         return view('login', [
             'timestamp' => $this->getTimestamp(),
             'login' => SecureStorage::get('login'),
@@ -52,7 +58,8 @@ final class LoginController extends Controller
         ]);
     }
 
-    public function login() {
+    public function login()
+    {
         $data = request()->only(['login', 'password']);
         $loginResult = $this->post('login.php', [], $data);
         if ($errorView = $this->bindOnError($loginResult)) {
@@ -65,10 +72,12 @@ final class LoginController extends Controller
             SecureStorage::set('password', $data['password']);
         }
         $this->startStream();
+
         return $this->home();
     }
 
-    public function guestLogin() {
+    public function guestLogin()
+    {
         $data = request()->only(['t']);
         $html = $this->get('guestlogin.php', $data);
         if ($errorView = $this->bindOnError($html)) {
@@ -76,27 +85,33 @@ final class LoginController extends Controller
         }
         $this->get('ch/chch.php', []);
         $this->startStream();
+
         return $this->home();
     }
 
-    public function indexRegister() {
+    public function indexRegister()
+    {
         return view('registry');
     }
 
-    public function register() {
+    public function register()
+    {
         $data = request()->post();
         $data['t'] = $this->getTimestamp();
         $registerResult = $this->get('cgi/register.php', $data);
         if (strlen(trim($registerResult)) > 0 && trim($registerResult) !== 'ok') {
             return view('registry', ['error' => $registerResult]);
         }
+
         return $this->home();
     }
 
-    public function rules() {
+    public function rules()
+    {
         $html = $this->get('rules.php', []);
-        $html = str_replace('BACKGROUND="images', 'BACKGROUND="' . Defines::URL . 'images', $html);
-        $html = str_replace('SRC="images', 'SRC="' . Defines::URL . 'images', $html);
+        $html = str_replace('BACKGROUND="images', 'BACKGROUND="'.Defines::URL.'images', $html);
+        $html = str_replace('SRC="images', 'SRC="'.Defines::URL.'images', $html);
+
         return view('generic', ['data' => $html]);
     }
 }

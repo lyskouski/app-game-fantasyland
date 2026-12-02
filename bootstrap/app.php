@@ -8,10 +8,10 @@ use Illuminate\Foundation\Configuration\Middleware;
 
 // Hotfix for POST data
 if (($_SERVER['REQUEST_METHOD'] ?? null) === 'POST' && empty($_POST)) {
-    if (!isset($_SERVER['CONTENT_TYPE']) && isset($_SERVER['HTTP_CONTENT_TYPE'])) {
+    if (! isset($_SERVER['CONTENT_TYPE']) && isset($_SERVER['HTTP_CONTENT_TYPE'])) {
         $_SERVER['CONTENT_TYPE'] = $_SERVER['HTTP_CONTENT_TYPE'];
     }
-    if (!isset($_SERVER['CONTENT_LENGTH']) && isset($_SERVER['HTTP_CONTENT_LENGTH'])) {
+    if (! isset($_SERVER['CONTENT_LENGTH']) && isset($_SERVER['HTTP_CONTENT_LENGTH'])) {
         $_SERVER['CONTENT_LENGTH'] = $_SERVER['HTTP_CONTENT_LENGTH'];
     }
     $rawBody = file_get_contents('php://input');

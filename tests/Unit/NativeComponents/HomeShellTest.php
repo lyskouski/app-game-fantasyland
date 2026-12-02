@@ -16,9 +16,9 @@ class HomeShellTest extends TestCase
 
         $tabs = [
             ['showProfile', 'profile', '/cgi/show_info.php'],
-            ['showHome', 'home', '/cgi/no_combat.php'],
-            ['showChat', 'chat', '/ch/chout.php'],
-            ['showForum', 'forum', '/cgi/forum_rooms.php'],
+            ['showHome',    'home',    '/cgi/no_combat.php'],
+            ['showChat',    'chat',    '/ch/chout.php'],
+            ['showForum',   'forum',   '/cgi/forum_rooms.php'],
         ];
 
         foreach ($tabs as [$action, $activeTab, $source]) {
@@ -34,9 +34,11 @@ class HomeShellTest extends TestCase
         $screen = new HomeShell;
         $screen->showChat();
 
-        $bar = (new NavigationLayout)->tabBar($screen)->highlight('/shell/home');
+        $bar = (new NavigationLayout)
+            ->tabBar($screen)
+            ->highlight('/shell/home');
 
-        $active = array_map(fn ($item) => $item->isActive(), $bar->tabElements());
+        $active = array_map(static fn ($item) => $item->isActive(), $bar->tabElements());
 
         $this->assertSame([false, false, true, false], $active);
     }

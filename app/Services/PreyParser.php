@@ -1,14 +1,14 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
 namespace App\Services;
 
-use App\Settings\Defines;
-
 class PreyParser
 {
-    public function parse(string $html) {
+    public function parse(string $html)
+    {
         $content = '';
         if (preg_match('/<HR>(.*?)<\/TD>\s*<\/TR>\s*<\/TABLE>/is', $html, $matches)) {
             $content = preg_replace('/<script\b.*?<\/script>/is', '', $matches[1]);
@@ -25,12 +25,13 @@ class PreyParser
         }
         $image = '';
         if (preg_match('/<image[^>]*src=(["\'])([^"\']+)\1/i', $html, $imgMatch)) {
-           $image = str_replace('..', '', $imgMatch[2]);
+            $image = str_replace('..', '', $imgMatch[2]);
         }
         $timer = 0;
         if (preg_match('/InsertTimer2\\s*\\(\\s*(\\d+)/', $html, $matches)) {
-            $timer = (int)$matches[1];
+            $timer = (int) $matches[1];
         }
+
         return ['data' => $content, 'image' => $image, 'timer' => $timer];
     }
 }

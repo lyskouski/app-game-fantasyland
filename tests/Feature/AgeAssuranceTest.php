@@ -1,4 +1,5 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
@@ -66,7 +67,15 @@ class AgeAssuranceTest extends TestCase
     public function test_minor_is_restricted_from_the_app(): void
     {
         $this->post('/age', ['birth_year' => now()->year - AgeAssurance::ADULT_AGE]);
-        foreach (['/', '/registration', '/cgi/no_combat.php', '/ch/chout.php', '/cgi/forum_rooms.php', '/cgi/msgs_read.php', '/parental'] as $url) {
+        foreach ([
+            '/',
+            '/registration',
+            '/cgi/no_combat.php',
+            '/ch/chout.php',
+            '/cgi/forum_rooms.php',
+            '/cgi/msgs_read.php',
+            '/parental',
+        ] as $url) {
             $this->get($url)->assertForbidden()->assertSee('Доступ ограничен');
         }
         $this->get('/age')->assertRedirect('/');
@@ -79,8 +88,11 @@ class AgeAssuranceTest extends TestCase
         $this->post('/parental', ['social_lock' => '1'])->assertSessionHasErrors('new_pin');
         $this->assertFalse(AgeAssurance::isSocialLocked());
 
-        $this->post('/parental', ['social_lock' => '1', 'new_pin' => '1234', 'new_pin_confirmation' => '1234'])
-            ->assertRedirect('/parental');
+        $this->post('/parental', [
+            'social_lock' => '1',
+            'new_pin' => '1234',
+            'new_pin_confirmation' => '1234',
+        ])->assertRedirect('/parental');
         $this->assertTrue(AgeAssurance::isSocialLocked());
         $this->get('/ch/chout.php')->assertForbidden();
 
@@ -97,7 +109,9 @@ class AgeAssuranceTest extends TestCase
         $this->post('/age', ['birth_year' => now()->year - 30]);
         $this->post('/parental', ['social_lock' => '1', 'new_pin' => '1234', 'new_pin_confirmation' => '1234']);
 
-        $this->post('/parental', ['pin' => '1234', 'social_lock' => '1', 'remove_pin' => '1'])->assertRedirect('/parental');
+        $this->post('/parental', ['pin' => '1234', 'social_lock' => '1', 'remove_pin' => '1'])->assertRedirect(
+            '/parental',
+        );
         $this->assertFalse(AgeAssurance::hasPin());
         $this->assertFalse(AgeAssurance::isSocialLocked());
     }

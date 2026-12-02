@@ -1,11 +1,12 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
 namespace App\NativeComponents;
 
-use Illuminate\View\View;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\View\View;
 use Native\Mobile\Edge\NativeComponent;
 use SRWieZ\NativePHP\Mobile\Screen\Facades\Screen;
 
@@ -14,8 +15,11 @@ class HomeShell extends NativeComponent
     public const SHELL_PID_KEY = 'native_shell_pid';
 
     public const TAB_PROFILE = 'profile';
+
     public const TAB_HOME = 'home';
+
     public const TAB_CHAT = 'chat';
+
     public const TAB_FORUM = 'forum';
 
     public string $activeTab = self::TAB_HOME;
@@ -71,7 +75,7 @@ class HomeShell extends NativeComponent
 
     public function webviewSrc(): string
     {
-        return $this->reload > 0 ? $this->source() . '?_r=' . $this->reload : $this->source();
+        return $this->reload > 0 ? $this->source().'?_r='.$this->reload : $this->source();
     }
 
     public function render(): View

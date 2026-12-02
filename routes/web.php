@@ -21,7 +21,6 @@ use App\NativeComponents\HomeShell;
 use App\NativeComponents\NavigationLayout;
 use Illuminate\Support\Facades\Route;
 
-
 Route::nativeGroup(NavigationLayout::class, function () {
     Route::native('/shell/home', HomeShell::class);
 });
@@ -115,11 +114,11 @@ Route::any('/cgi/send_letter.php', [InfoController::class, 'mail']);
 Route::get('/cgi/msgs_del.php', [InfoController::class, 'deleteMessage']);
 Route::post('/cgi/pl_notebook.php', [InfoController::class, 'notePost']);
 // Personal info: History
-//Route::get('/cgi/deal_info.php', [InfoController::class, 'dealInfo']);
-//Route::get('/cgi/combats_info.php', [InfoController::class, 'combatsInfo']);
-//Route::get('/cgi/last_visits.php', [InfoController::class, 'lastVisits']);
-//Route::get('/cgi/last_punishments.php', [InfoController::class, 'lastPunishments']);
-//Route::get('/cgi/deal_arend.php', [InfoController::class, 'dealArend']);
+// Route::get('/cgi/deal_info.php', [InfoController::class, 'dealInfo']);
+// Route::get('/cgi/combats_info.php', [InfoController::class, 'combatsInfo']);
+// Route::get('/cgi/last_visits.php', [InfoController::class, 'lastVisits']);
+// Route::get('/cgi/last_punishments.php', [InfoController::class, 'lastPunishments']);
+// Route::get('/cgi/deal_arend.php', [InfoController::class, 'dealArend']);
 // Personal info: Army
 Route::get('/cgi/army_needcombat_ref.php', [InfoController::class, 'armySelection']);
 // Personal info: Stuff
@@ -149,7 +148,7 @@ Route::post('/labyrinth/citadel/save', [LabController::class, 'saveToCitadel']);
 Route::get('/labyrinth/citadel/init', [LabController::class, 'initToCitadel']);
 Route::get('/cgi/inv_wear', [MainController::class, 'wear']);
 Route::get('/cgi/maze_move.php', [LabController::class, 'move']);
-//Route::get('/cgi/maze_ref.php', [LabController::class, 'ref']);
+// Route::get('/cgi/maze_ref.php', [LabController::class, 'ref']);
 Route::get('/cgi/technical_lab_info.php', [LabController::class, 'technicalInfo']);
 Route::get('/cgi/maze_pickup.php', [LabController::class, 'pickUp']);
 Route::get('/cgi/mob_info.php', [LabController::class, 'mobInfo']);
@@ -161,8 +160,8 @@ Route::post('/cgi/mc_hid.php', [QuestController::class, 'reply']);
 Route::get('/cgi/maze_qaction.php', [QuestController::class, 'action']);
 
 // Marketplace (tents)
-//Route::get('/cgi/v_trade_load_shop.php', [StoreController::class, 'buyList']);
-//Route::get('/cgi/v_trade_show_goods_for_sale.php', [StoreController::class, 'saleList']);
+// Route::get('/cgi/v_trade_load_shop.php', [StoreController::class, 'buyList']);
+// Route::get('/cgi/v_trade_show_goods_for_sale.php', [StoreController::class, 'saleList']);
 Route::post('/cgi/buy.php', [StoreController::class, 'buyItem']);
 Route::post('/cgi/sell_good_to_shop.php', [StoreController::class, 'sellItem']);
 Route::get('/cgi/v_trade_load_shop.php', [StoreController::class, 'tent']);

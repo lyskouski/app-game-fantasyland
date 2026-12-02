@@ -1,4 +1,5 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
@@ -11,21 +12,25 @@ use App\Settings\Defines;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\Cache;
 
 class ListenStream implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable;
+    use InteractsWithQueue;
+    use Queueable;
+    use SerializesModels;
 
     public $timeout = 60;
 
     private const CACHE_KEY = 'listen_stream_generation';
 
-    public function __construct(public string $generation = '', public string $sessionId = '')
-    {
-    }
+    public function __construct(
+        public string $generation = '',
+        public string $sessionId = '',
+    ) {}
 
     public static function sessionIdFrom(string $chMainHtml): string
     {
@@ -50,7 +55,11 @@ class ListenStream implements ShouldQueue
 
     public static function processScript(string $script, bool $socialAllowed): void
     {
-        if (preg_match('/(?<![A-Za-z0-9_])[ab]\(\s*"((?:[^"\\\\]|\\\\.)*)"\s*,\s*"((?:[^"\\\\]|\\\\.)*)"(?:\s*(?:,\s*-?\d+\s*){4},\s*(-?\d+)\s*\))?/s', $script, $call)) {
+        if (preg_match(
+            '/(?<![A-Za-z0-9_])[ab]\(\s*"((?:[^"\\\\]|\\\\.)*)"\s*,\s*"((?:[^"\\\\]|\\\\.)*)"(?:\s*(?:,\s*-?\d+\s*){4},\s*(-?\d+)\s*\))?/s',
+            $script,
+            $call,
+        )) {
             if ($socialAllowed) {
                 $message = $call[1];
                 $user = $call[2];
@@ -71,22 +80,17 @@ class ListenStream implements ShouldQueue
 
         $buffer = '';
         $socialAllowed = AgeAssurance::isSocialAllowed();
-        $proxy = new AppProxyProvider();
+        $proxy = new AppProxyProvider;
 
-        $ch = curl_init(Defines::URL . "gmmm?{$this->sessionId}");
+        $ch = curl_init(Defines::URL."gmmm?{$this->sessionId}");
         curl_setopt_array($ch, [
             CURLOPT_TIMEOUT => 25,
             CURLOPT_USERAGENT => $proxy->userAgent(),
             CURLOPT_COOKIEFILE => $proxy->cookieFile(),
             CURLOPT_COOKIEJAR => $proxy->cookieFile(),
-            CURLOPT_WRITEFUNCTION => function ($ch, $chunk) use (&$buffer, $proxy, $socialAllowed) {
+            CURLOPT_WRITEFUNCTION => static function ($ch, $chunk) use (&$buffer, $proxy, $socialAllowed) {
                 $buffer .= $chunk;
-                while (preg_match(
-                    '/<script\b[^>]*>(.*?)<\/script>/is',
-                    $buffer,
-                    $m,
-                    PREG_OFFSET_CAPTURE
-                )) {
+                while (preg_match('/<script\b[^>]*>(.*?)<\/script>/is', $buffer, $m, PREG_OFFSET_CAPTURE)) {
                     $script = $proxy->decode($m[1][0]);
                     $end = $m[0][1] + strlen($m[0][0]);
 
@@ -94,6 +98,7 @@ class ListenStream implements ShouldQueue
 
                     $buffer = substr($buffer, $end);
                 }
+
                 return strlen($chunk);
             },
         ]);

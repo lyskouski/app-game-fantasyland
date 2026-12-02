@@ -2,13 +2,14 @@
 
 namespace App\Models;
 
+use Database\Factories\NotificationFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Native\Mobile\Facades\Dialog;
 
 class Notification extends Model
 {
-    /** @use HasFactory<\Database\Factories\NotificationFactory> */
+    /** @use HasFactory<NotificationFactory> */
     use HasFactory;
 
     protected $fillable = [

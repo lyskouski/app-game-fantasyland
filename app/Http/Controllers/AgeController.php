@@ -1,4 +1,5 @@
 <?php
+
 // Copyright 2026 The terCAD team. All rights reserved.
 // Use of this source code is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
 
@@ -13,6 +14,7 @@ final class AgeController extends Controller
         if (AgeAssurance::isDeclared()) {
             return redirect('/');
         }
+
         return view('age', ['years' => range(now()->year, 1900)]);
     }
 
@@ -22,9 +24,10 @@ final class AgeController extends Controller
             return redirect('/');
         }
         $data = request()->validate([
-            'birth_year' => ['required', 'integer', 'between:1900,' . now()->year],
+            'birth_year' => ['required', 'integer', 'between:1900,'.now()->year],
         ]);
         AgeAssurance::declare((int) $data['birth_year']);
+
         return redirect('/');
     }
 
@@ -44,22 +47,24 @@ final class AgeController extends Controller
             'social_lock' => ['nullable'],
             'remove_pin' => ['nullable'],
         ]);
-        if (AgeAssurance::hasPin() && !AgeAssurance::checkPin((string) ($data['pin'] ?? ''))) {
+        if (AgeAssurance::hasPin() && ! AgeAssurance::checkPin((string) ($data['pin'] ?? ''))) {
             return back()->withErrors(['pin' => 'Неверный PIN']);
         }
-        if (!empty($data['remove_pin'])) {
+        if (! empty($data['remove_pin'])) {
             AgeAssurance::removePin();
             AgeAssurance::setSocialLock(false);
+
             return redirect('/parental')->with('status', 'PIN удалён, ограничения сняты');
         }
-        if (!empty($data['new_pin'])) {
+        if (! empty($data['new_pin'])) {
             AgeAssurance::setPin($data['new_pin']);
         }
-        $lock = !empty($data['social_lock']);
-        if ($lock && !AgeAssurance::hasPin()) {
+        $lock = ! empty($data['social_lock']);
+        if ($lock && ! AgeAssurance::hasPin()) {
             return back()->withErrors(['new_pin' => 'Для блокировки задайте PIN']);
         }
         AgeAssurance::setSocialLock($lock);
+
         return redirect('/parental')->with('status', 'Настройки сохранены');
     }
 }
