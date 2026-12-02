@@ -1,0 +1,107 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\subsection{Strengthening with Static Analysis}
+\markboth{Gating}{Strengthening with Static Analysis}
+
+Static analysis is the process of identifying defects in software code without executing the
+application. Analyzers are designed to inspect a variety of elements of source code, including
+but not limited to control flow, declarations, imported types and framework metadata. A linter
+is the fastest part of the process. It identifies syntax errors, inconsistent formatting,
+suspicious constructs, unused variables and code smells. A type-aware analyser is an advanced
+tool that can prove or disprove relationships between values across functions and files.
+Therefore, the following errors may be reported: \q{null} passed to a method that expects a
+string; an incomplete match over a union type; or a call to a method that does not exist on
+the inferred receiver.
+
+The primary benefit is the provision of earlier and more cost-effective feedback. The
+developer identifies the issue while the relevant code is still in context, as opposed to
+identifying it in a device build or, worse still, in production. Static analysis is an
+effective tool that can help to reduce the amount of tribal knowledge required during the
+review process. By focusing on intent and behaviour, reviewers can ensure that the machine's
+checks are used to their full potential. For the team, a shared configuration transforms
+quality rules into executable conventions. It also documents boundaries that are not easily
+memorable. For example, the PHP sources in \q{app/}, \q{database/factories/}, \q{database/
+seeders/} and \q{tests/} are deliberately placed under analysis by \q{mago.toml}.
+
+Static analysis should not be considered a substitute for tests. It has been demonstrated that
+the application does not guarantee a match with the user's requirements. Furthermore, it is
+not usually able to reason about external services, native platform behaviour, or timing.
+Runtime tests are still required for the following processes: HTTP responses, database
+migrations, queues and NativePHP integration. Dynamic testing provides insight into actual
+events, while static analysis offers a prediction of potential outcomes based on the code and
+its declared types. Used in combination, these techniques provide a significantly more robust
+quality control than either one can offer on its own.
+
+\subsection{Choosing a PHP Toolchain}
+\markboth{Gating}{Choosing a PHP Toolchain}
+
+NativePHP is used in conjunction with Mago, the repository's configured
+analysis toolchain. Mago provides a comprehensive set of features to help with lint rules,
+static analysis, formatting, and architectural guards. This is a deliberate single-tool
+integration: the linter enforces source conventions, while \q{mago analyze} performs the
+deeper, type-aware checks described above. Laravel Pint is still used for formatting and
+checking formatting in the project because it is part of the Composer development dependencies.
+
+\begin{lstlisting}[language=terminal]
+$ vendor/bin/mago lint
+$ vendor/bin/mago analyze
+$ vendor/bin/pint --test
+\end{lstlisting}
+
+\noindent Run \q{mago lint} first: it quickly reports local conventions, such as ambiguous
+expressions or structural code smells, while the relevant file is still open. Run
+\q{mago analyze} after that, before requesting a review. Linting may find no issue even when
+an HTTP payload is passed with the wrong shape or a possible \q{null} reaches a typed method;
+the analyzer follows values across calls and rejects those inconsistencies. \q{pint --test}
+is deliberately read-only: it confirms that every PHP file follows the repository's formatting
+rules and returns a failure instead of silently rewriting the working tree.
+
+It is imperative that a merge does not rely on an individual developer to manually execute
+each command. The pipeline is initiated for each pull request and for pushes to working
+branches. A pull request cannot appear green without the relevant checks being completed
+first. Furthermore, the same checks are run again after a merge to protect the accepted branch.
+
+\begin{lstlisting}[language=yaml]
+name: Quality Gates
+
+on:
+  pull_request:
+  push:
+    branches: [main, master, develop]
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          coverage: none
+
+      - run: composer install --no-interaction
+          --prefer-dist --no-progress
+
+      - name: Run PHP lint rules
+        run: vendor/bin/mago lint --reporting-format=github
+
+      - name: Run PHP static analysis
+        run: vendor/bin/mago analyze --reporting-format=github
+
+      - name: Check PHP formatting
+        run: vendor/bin/pint --test
+
+      - name: Run application tests
+        run: composer test
+\end{lstlisting}
+
+\noindent  Each step in this process is a blocking step. If a step fails, the job is stopped
+and a pull request or merge cannot be accepted by a branch rule that requires this workflow.
+It is not necessary for the workflow to comment on pull requests, since GitHub Actions
+annotations and the job status already provide the necessary evidence on the revision and on
+the pull request.

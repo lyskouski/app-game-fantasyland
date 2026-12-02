@@ -98,7 +98,7 @@ __unserialize,__clone,__CLASS__,__DIR__,__FILE__,__FUNCTION__,__LINE__,__METHOD_
   stringstyle=\YAMLvaluestyle\ttfamily,
   moredelim=[l][\color{orange}]{\&},
   moredelim=[l][\color{magenta}]{*},
-  moredelim=**[il][\YAMLcolonstyle{:}\YAMLvaluestyle]{:},
+  moredelim=[l][\YAMLvaluestyle]{: },
   morestring=[b]',
   morestring=[b]",
   literate =    {---}{{\ProcessThreeDashes}}3
@@ -107,8 +107,6 @@ __unserialize,__clone,__CLASS__,__DIR__,__FILE__,__FUNCTION__,__LINE__,__METHOD_
                 {\ -\ }{{\mdseries\ -\ }}3,
 }
 
-% switch to key style at EOL
-\lst@AddToHook{EveryLine}{\ifx\lst@language\language@yaml\YAMLkeystyle\fi}
 \newcommand\ProcessThreeDashes{\llap{\color{cyan}\mdseries-{-}-}}
 
 % Define Cucumber Support
