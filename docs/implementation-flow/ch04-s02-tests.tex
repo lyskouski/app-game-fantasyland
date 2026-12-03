@@ -20,26 +20,27 @@ deployment pipeline, so that a build is promoted only after it passes each stage
 \cite{Humb10}. Tests therefore serve design, protect existing behavior, and turn release
 decisions into repeatable engineering actions.
 
-This does not mean that every kind of test is worth the same investment, or that every
-project must chase full coverage. It means that a project under change must be able to answer
-three questions: which behaviors must stay true, how quickly a violation is detected, and who
-owns the evidence after a merge. Coverage percentages, test counts, and the test pyramid help
-to manage the answers. They do not replace requirements or risk analysis.
+It is important to note that not all tests are created equal, and every project should be
+evaluated based on its specific needs. A project under change must be able to answer three
+questions: which behaviors must be maintained, how quickly a violation is detected, and who is
+responsible for the evidence after a merge. Coverage percentages, test counts, and the test
+pyramid are essential tools for effective management of answers.
 
-Testing also has an economic argument. Classic studies report that defects found late cost
-more to repair, coordinate, and release \cite{Boeh88,RTI02}. The size of that effect is
-disputed: a study of 171 projects found no consistent increase in fix effort for issues
-resolved in later phases \cite{Menz17}. The practical argument holds either way. An ambiguous
-HTTP redirect or a wrong parental restriction is easiest to diagnose while it is still tied to
-one function, one failing assertion, and one pull request.
+Testing also has an economic argument. According to established research, defects identified
+at a later stage tend to incur higher repair, coordination, and release costs
+\cite{Boeh88,RTI02}. The magnitude of the impact is a point of contention. A study of hundreds
+of projects revealed no consistent increase in the effort required to resolve issues in later
+phases \cite{Menz17}. The practical argument holds true from either perspective. It is most
+straightforward to identify ambiguous HTTP redirects or incorrect parental restrictions when
+they are linked to a specific function, a particular failing assertion, and a specific pull
+request.
 
-No single test answers every question, so the evidence has to be layered. Mike Cohn's test
-pyramid has three layers: many fast unit tests, fewer service-level tests, and a small number
-of broad UI tests \cite{Cohn09}. Ham Vocke warns against reading the layer names too literally
-and reduces the pyramid to two rules: write tests of different granularity, and the more
-high-level a test is, the fewer of them you need \cite{Vock18}. The pyramid describes a shape,
-not a required ratio; the application's architecture and risk profile should drive the
-portfolio.
+A single test cannot address every question, and the evidence must be considered in layers.
+Michael Cohn's test pyramid comprises three layers: a multitude of rapid unit tests, a reduced
+number of service-level tests, and a limited number of comprehensive UI tests \cite{Cohn09}.
+Ham Vocke advises against taking layer names too literally and simplifies the pyramid to two
+rules: write tests of different granularity, and the more high-level a test is, the fewer of
+them you need \cite{Vock18}.
 
 Applied to our project, the layers form a ladder in which each step asks a wider question. At
 the bottom, a \emph{unit} test asks whether one transformation behaves correctly, for example
@@ -50,27 +51,11 @@ through Laravel as a whole: undeclared visitors are redirected to the age screen
 are refused. An \emph{integration} test asks whether several real parts work together; here a
 stream script passes through the background job into SQLite, with only the native dialog
 mocked. A \emph{contract} test asks whether an adapter still accepts the shape of an external
-system; the chat, forum, and location parsers have such fixtures, and the arena is still
-missing. The two top steps do not exist yet. A \emph{system}, or end-to-end, test would follow
-the critical journey from launch through the age check and navigation to the live stream. A
-\emph{native smoke} test would install the APK or IPA on a real platform and confirm that the
-WebView, lifecycle, storage, cookies, and permissions behave as expected.
-
-Unit and component tests give fast feedback. Feature and integration tests protect framework
-behavior. Native smoke tests check assumptions that no desktop PHP process can prove. Contract
-and characterization tests belong between the unit and system levels, because the remote game
-is an external dependency that changes without notice. A broad end-to-end test is
-not automatically better than a focused one: it is slower, harder to diagnose, more sensitive
-to timing, and more likely to couple unrelated features. On the other hand, a suite made only
-of pure units can leave a broken HTTP boundary invisible. The aim is a balance: many small
-tests, fewer stateful tests, and only as many device journeys as the release-critical path
-needs.\\
-\\
-
-\noindent Going back to our project, the rest of this section climbs that ladder from the bottom
-up: first the units and components that already exist, then the Laravel features and the
-contracts around them, then the regression and safety evidence, the journeys and qualities
-that are still planned, and finally the gate that keeps all of it honest.
+system. A \emph{system}, or end-to-end, test would follow the critical journey from launch
+through the age check and navigation to the live stream. A \emph{native smoke} test would
+install the APK or IPA on a real platform and confirm that the WebView, lifecycle, storage,
+cookies, and permissions behave as expected. The aim is a balance: many small tests, fewer
+stateful tests, and only as many device journeys as the release-critical path needs.
 
 
 \subsubsection{Testing Units and Components} \label{t-units}
@@ -94,9 +79,9 @@ The \q{tests/Unit/Services/} suite follows this pattern. Its classes extend PHPU
 \noindent These tests matter because the game server is external. Without them, a change in
 the server's markup can look like an application exception. Small inline HTML fixtures record
 the provider's format and let the parser be developed or corrected without a network
-connection. For table-driven behavior, a PHPUnit attribute and a data provider express the
-input/output matrix concisely. The provider yields named arguments, including a description
-that is repeated in every assertion message:
+connection. The use of a PHPUnit attribute in conjunction with a data provider offers a
+concise representation of the input/output matrix. The provider yields named arguments,
+including a description that is repeated in every assertion message:
 
 \begin{lstlisting}[language=php8]
 #[DataProvider('forumDataProvider')]
@@ -106,8 +91,8 @@ public function test_parse_paging_block(
     array $shouldContain,
     string $description,
 ): void {
-    $result = $this->parser->parseTopic($html, '')['pages'];
-    $titles = array_column($result, 'title');
+    $result = $this->parser->parseTopic($html, '');
+    $titles = array_column($result['pages'],'title');
 
     foreach ($shouldContain as $item) {
         $this->assertContains($item, $titles, $description);
@@ -118,39 +103,36 @@ public function test_parse_paging_block(
 }
 \end{lstlisting}
 
-\noindent Unit tests also suit age boundaries, queue payloads, notification formatting,
-navigation state, and serialization. Keep each layer's dependencies out of the unit: an age
-policy should not depend on a Blade template, and a parser should not assert a database row.
-Such checks belong one level higher.
+\noindent Unit tests are also applicable to age boundaries, queue payloads, notification
+formatting, navigation state, and serialization. It is essential to ensure that each layer's
+dependencies are kept out of the unit. For instance, an age policy should not depend on a
+Blade template, and a parser should not assert a database row. Such checks should be performed
+at a higher level.
 
-One step up, a component test fills the gap between an isolated method and a full device
-journey. It checks a screen's state, rendered elements, and user actions without a physical
-Android or iOS process. \q{HomeShellTest} tests exactly this boundary. A single WebView hosts
-the application. Each tab action changes both the active tab and the WebView source. Pressing
-the active tab again appends a changing \q{?\_r=} query parameter, so the WebView reloads
-instead of ignoring an unchanged URL. A third test checks that the tab bar keeps the right item
-highlighted:
+One step up, a component test bridges the gap between an isolated method and a full device
+journey. This system is designed to assess the status of a screen, identify rendered elements,
+and monitor user actions without requiring a physical Android or iOS process.
+\q{HomeShellTest} tests precisely this boundary:
 
 \begin{lstlisting}[language=php8]
 $screen = new HomeShell;
 $screen->showChat();
 
 $this->assertSame('chat', $screen->activeTab);
-$this->assertSame('/ch/chout.php', $screen->source());
+$this->assertSame('/ch/chout.php',$screen->source());
 \end{lstlisting}
 
-\noindent NativePHP ships a testing entry point, \q{Native\textbackslash Mobile\textbackslash
-Testing\textbackslash Native}. Its \q{Native::test()} mounts and renders a component, and
-\q{Native::fakeBridge()} scripts bridge responses, for example a geolocation result. These
-tools prove that PHP calls the component and the bridge correctly. They do not prove that
-Android or iOS implements the bridge call the same way. Component tests should therefore stay
-deterministic, while release smoke tests run on the real shells.
+\noindent NativePHP provides a testing entry point of \q{Native\textbackslash
+Mobile\textbackslash Testing\textbackslash Native}. The \q{Native::test()} function is
+responsible for mounting and rendering a component, while the \q{Native::fakeBridge()} script
+is used to bridge responses, such as a geolocation result.
 
-State leaks are most visible at the component boundary. Create a fresh component for each
-test, reset frozen clocks and caches, and restore global configuration in teardown. Gerard
-Meszaros catalogues fixture setup and teardown as test patterns. He also names the
-consequence of skipping them: tests that pass alone but fail together, which he lists among
-the causes of erratic tests \cite{Mesz07}.
+State leaks are most visible at the component boundary. In order to proceed with the test, it
+is necessary to create a fresh component for each test. Once this is done, frozen clocks and
+caches must be reset, and global configuration restored in teardown. Gerard Meszaros uses
+fixture setup and teardown as test patterns. He also identifies the repercussions of omitting
+them, including tests that pass on their own but fail collectively. He categorizes these as a
+primary cause of inconsistent test results \cite{Mesz07}.
 
 
 \subsubsection{Testing Features and Contracts} \label{t-features}
@@ -183,76 +165,88 @@ are dropped, and the suite checks that too:
 
 \begin{lstlisting}[language=php8]
 Dialog::shouldReceive('toast')->twice();
-
 ListenStream::processScript(
     'a("test","player",15,15,2,1,54);',
     true,
 );
-
 $this->assertDatabaseHas('notifications', [
     'message' => '<b>player:</b> test',
     'channel' => 54,
 ]);
 \end{lstlisting}
 
-\noindent Assert stable HTTP, session, database, or domain state. Private method calls and
-SQL text are unstable requirements, unless the implementation contract is itself the behavior
-under test.
-
-Every feature test stands on boundaries it does not own. A contract test states what one side
-requires from another, and this project has at least three important contracts.
+\noindent Feature tests like this one depend on parts the application does not control: the
+game server's markup, the NativePHP bridge, and the database schema. A feature test assumes
+those parts behave a certain way but does not check it. A contract test checks it: it writes
+down what each external party must send or accept, so a change on their side shows up as a
+failing test, not as a quiet bug. The three contracts follow.
 
 \paragraph{Remote Game Markup} The HTML and JavaScript responses from the game server act as
-an external API without versions. Keep representative fragments for the chat, forum, arena,
-location, quest, craft, and store flows; today the suite covers chat, forum, and location.
-When a parser meets an unexpected shape, the test should fail on the adapter contract and show
-the original fixture. This turns a silent parser degradation into a diagnosable compatibility
-failure. Keep such fixtures local and deterministic: a suite that calls the live game makes
-the game's availability part of every run. Compatibility with live responses is a scheduled
-or release smoke check instead.
+an external API without versions. Representative fragments should be kept for the chat, forum,
+arena, location, quest, craft, and store flows. Currently, the suite only covers chat, forum,
+and location. When a parser encounters an unexpected shape, the test should fail on the
+adapter contract and display the original fixture. This transforms silent parser degradation
+into diagnosable compatibility failure. We should keep such fixtures local and deterministic.
+A suite that calls the live game makes the game's availability part of every run.
+Compatibility with live responses should be a scheduled or release smoke check.
 
-\paragraph{NativePHP and Laravel Facades} Dialog, storage, lifecycle, queue, and bridge calls
-must be replaced or faked on the PHP side. Laravel facade mocks and NativePHP's fake bridge are
-both suitable. The test verifies what PHP requested. A separate device smoke test verifies what
-Android or iOS delivered.
+\paragraph{NativePHP and Laravel Facades} On the PHP side, dialog, storage, lifecycle, queue,
+and bridge calls must be replaced or faked. Both Laravel facade mocks and NativePHP's fake
+bridge are suitable. The test verifies what PHP requested. A separate device smoke test
+verifies what Android or iOS delivered.
 
-\paragraph{Database Schema and Migrations} \q{RefreshDatabase} with in-memory SQLite verifies
+\paragraph{Database Schema \& Migrations} \q{RefreshDatabase} with in-memory SQLite verifies
 the current migrations and common queries. Before a release, the migrations should also run
 from the oldest supported schema, or from a database file copied from a real installation, to
 the new revision. Contract tests cannot replace such a migration rehearsal on the target
 platform.\\
 
-\noindent Replacing a collaborator is a design decision of its own. Meszaros distinguishes
-dummies, stubs, spies, mocks, and fakes by what the test needs from them \cite{Mesz07}, and
-Martin Fowler separates state verification from behavior verification \cite{Fowl07b}:
+\noindent When a test swaps a real dependency for a stand-in (a \emph{test double}), the
+kind of stand-in should match what the test needs to know. Meszaros names five kinds:
+dummies, stubs, spies, mocks, and fakes \cite{Mesz07}. Fowler adds a simpler split: a test
+either checks the \emph{result} (what state the system ended in) or checks the \emph{calls}
+(which methods were invoked on the stand-in) \cite{Fowl07b}. In practice:
 
 \begin{itemize}
   \item use a \textbf{stub} or \textbf{fake} when the test needs a known value or state;
   \item use a \textbf{spy} or \textbf{mock} when making the call is itself the requirement;
   \item prefer the real implementation when it is fast, isolated, and deterministic;
-  \item assert final state more often than a sequence of method calls.
+  \item check the outcome (a saved row, a returned value) rather than which
+  methods were called and in what order: outcome checks survive refactoring, call checks
+  break whenever the internals change.
 \end{itemize}
 
-\noindent The notification test mocks the dialog because showing a toast is the observable
-interaction, so \q{shouldReceive('toast')->twice()} is a legitimate requirement. HTTP tests use
-Laravel's real application kernel rather than a mock when routing and middleware are part of
-the behavior. Secure storage is redirected through the \q{SecureStorage::\$storagePath}
-prefix. That is a test boundary, not a mock of storage semantics. Over-mocking produces a
-self-consistent model that no production code uses, and it hides interface drift. Use doubles
-only outside the behavior under test, and keep at least one integration test that uses the
-real framework or an in-memory implementation.
+\noindent The project applies these rules as follows:
+
+\begin{itemize}
+  \item \textbf{Notification test: a mock.} The user only sees a toast pop up; there is no
+    stored result to inspect. So the call itself is the requirement, and
+    \q{shouldReceive('toast')->twice()} checks exactly that.
+  \item \textbf{HTTP tests: the real thing.} Routing and middleware are part of what is being
+    tested, so the tests run Laravel's real application kernel instead of mocking it.
+  \item \textbf{Secure storage: real code, test location.} The
+    \q{SecureStorage::\$storagePath} prefix points storage at a test folder. The real storage
+    code still runs; only where it writes changes.
+\end{itemize}
+
+\noindent Using too many mocks is risky. When every dependency is a stand-in, the tests only
+prove that the stand-ins agree with each other. If a real dependency changes its interface,
+the mocks will retain the old one, and the tests will still pass. Therefore, replace only what
+lies outside the behavior under test and keep at least one integration test that runs against
+the real framework or an in-memory implementation.
 
 
 \subsubsection{Guarding Regressions and Safety} \label{t-safety}
 
-The suites above describe intended behavior. Two more kinds of tests protect what already
-exists. A characterization test records what the code does today, even when the intent is not
-fully understood \cite{Feath04}. It is especially useful before changing legacy parsers,
-controllers, or NativePHP patches. The test does not endorse every current result. It creates
-a safe baseline, so incidental behavior can later be told apart from a confirmed defect.
+The suites above describe the intended behavior. Two more kinds of tests protect existing
+features. A characterization test records the current behavior of the code, even when the
+intent is not fully understood \cite{Feath04}. This type of test is especially useful before
+changing legacy parsers, controllers, or NativePHP patches. The test does not endorse every
+current result. Rather, it establishes a safe baseline so that incidental behavior can later
+be distinguished from a confirmed defect.
 
-A regression test is written after a defect is reproduced. It captures the invariant that
-would have prevented the defect. The sequence is:
+A regression test is written after a defect has been reproduced. It captures the invariant
+that would have prevented the defect. The sequence is as follows:
 
 \begin{enumerate}
   \item reproduce the defect and isolate its smallest input;
@@ -262,17 +256,15 @@ would have prevented the defect. The sequence is:
   \item rerun adjacent tests and the complete quality gate.
 \end{enumerate}
 
-\noindent Google's engineering practice states a related principle as the
-\emph{Beyonc\'e Rule}: ``if you liked it, then you shoulda put a test on it.'' If a team relies
-on a behavior, a test in continuous integration must protect it; otherwise a change that
-breaks it elsewhere is not to blame \cite{Winters20}. This is not a demand to snapshot every
-screen. It means that every escaped defect should leave reusable evidence behind. Test names
-should read as statements about behavior: \q{test\_minor\_is\_restricted\_from\_the\_app}
-communicates the contract better than \q{test\_age\_controller}.
+\noindent Google's engineering practice states a related principle as the \emph{Beyonc\'e Rule}
+: "If you liked it, then you shoulda put a test on it." If a team relies on a behavior, a test
+in continuous integration must protect it. Otherwise, a change that breaks it elsewhere is not
+to blame \cite{Winters20}. This does not mean that every screen must be snapped. Rather, it
+means that every escaped defect should leave behind reusable evidence.
 
-Nowhere does this matter more than in the age-assurance and parental-lock flows, which make
-safety testing a functional requirement rather than an optional compliance exercise. Relevant
-tests include:
+This is especially important in the age-verification and parental-control processes, where
+safety testing is a functional requirement rather than an optional compliance exercise.
+Relevant tests include:
 
 \begin{itemize}
   \item undeclared users cannot bypass \q{/age};
@@ -284,32 +276,33 @@ tests include:
   \item validation, output escaping, and query binding stay in place.
 \end{itemize}
 
-\noindent Security tests should cover negative cases and state transitions, not only the
-happy path. Laravel's HTTP, session, and database assertions, together with secure-storage
-checks, are cheaper than inspecting the app in a browser. Treat a bypass of age assurance or
-parental restriction as a release blocker of the highest severity, enforced by a gate rather
-than left to code review.
+\noindent Security tests should cover negative cases and state transitions, not just the happy
+path. Laravel's HTTP, session, and database assertions, together with secure storage checks,
+are more cost-effective than manually inspecting the application in a browser. Treat bypassing
+age assurance or parental restrictions as a release blocker of the highest severity and
+enforce it with a gate rather than leaving it to code review.
 
-Some protections cannot be proved by feature tests. Laravel disables CSRF verification while
-tests run, so a passing suite says nothing about it. In this project, CSRF verification is
-also switched off for every route in \q{bootstrap/app.php}, because NativePHP's WebView does
-not reliably send the session cookie with \q{fetch()} requests. That is an accepted risk which
-should be recorded and revisited, not a property the tests protect. Rate limiting is not
-configured either, so there is nothing yet to test. Further security gates belong outside
-PHPUnit: dependency auditing, static analysis, secret scanning, release signing, and WebView
-content rules. Android and iOS smoke tests should verify native permissions, because
-permission prompts and their enforcement are not part of PHP semantics.
+Some protections cannot be proven through feature tests. Laravel disables CSRF verification
+while tests are running, so a passing suite does not indicate anything about it. In this
+project, CSRF verification is also disabled for every route in \q{bootstrap/app.php} because
+NativePHP's WebView does not reliably send the session cookie with \q{fetch()} requests. This
+is an accepted risk that should be recorded and revisited; it is not a property that the tests
+protect. Rate limiting is not configured either, so there is nothing to test yet. Further
+security measures belong outside of PHPUnit, such as dependency auditing, static analysis,
+secret scanning, release signing, and WebView content rules. Android and iOS smoke tests
+should verify native permissions because permission prompts and their enforcement are not part
+of PHP semantics.
 
 
 \subsubsection{Testing Journeys and Qualities} \label{t-journeys}
 
-The top steps of the ladder, system and native smoke tests, and the non-functional qualities
-are still planned. They need real shells, real devices, or real people, and they produce a different
-class of evidence.
+The top steps of the ladder, the system and native smoke tests, and the non-functional
+qualities are still planned. These tests require real shells, devices, or people and produce a
+different class of evidence.
 
-\paragraph{System Journeys and Recovery} A system or end-to-end test starts at the user's entry
-point and crosses several real boundaries. For this application, the most valuable journeys
-to add are:
+\paragraph{System Journeys and Recovery} An end-to-end system test begins at the user's entry
+point and crosses several real boundaries. For this application, the most valuable journeys to
+include are:
 
 \begin{enumerate}
   \item launch the WebView and complete the age check;
@@ -317,43 +310,61 @@ to add are:
   \item receive and persist a stream notification;
   \item open parental settings, enable a restriction, and verify denial;
   \item close and reopen the native shell with secure storage and cookies intact;
-  \item interrupt the stream or queue and verify a visible recovery or failure;
-  \item install an APK or IPA, grant or deny permissions, and repeat the release-critical
-  journey.
+  \item interrupt the stream or queue and verify a visible recovery or failure.
 \end{enumerate}
 
-\noindent End-to-end tests should stay short and few. If a journey fails on a remote game
-response, first decide whether the parser contract or the live provider changed, and never
-report a provider outage as an application success. Live smoke tests need documented
-credentials, a test account, and cleanup rules. Recovery matters just as much for a device
-application: native lifecycle events can terminate the PHP process, invalidate jobs, or change
-network availability. Cover a forced application restart, denied permissions, connection loss,
-a stale session, duplicate stream events, and repeated job dispatch.
+\noindent Keep the list short and each journey brief: end-to-end tests are slow and break
+easily, so they cover only the main paths.
 
-\paragraph{Performance and Responsiveness} Performance testing determines whether the
-application stays responsive under a defined load or resource limit. Its usual categories are
-load, stress, endurance (soak), spike, and volume testing \cite{Ian15,Sag23}. Natural
-boundaries for this project are parser input size and malformed HTML, large forum or location
-responses, notification volume in SQLite, stream listener throughput, WebView route latency,
-startup and lifecycle transitions, and memory use during repeated navigation. Unit benchmarks
-can guard algorithmic complexity, but they do not prove performance on a device; native
+\noindent A journey may fail because the game server answered with something unexpected. Then
+there are two possible causes, and the test report should name which one it is:
+
+\begin{itemize}
+  \item the game changed its markup, so the parser must be updated (an application bug);
+  \item the game server was down or slow (not an application bug, but not a pass either).
+\end{itemize}
+
+\noindent A run where the game was unreachable must be marked as failed or skipped, never as
+passed. Tests that use the live game also need a dedicated test account, credentials stored
+in a documented place, and rules for cleaning up the data they create.
+
+Recovery needs testing as well. On a phone, the operating system can
+stop the app at any moment: it may kill the PHP process, drop queued jobs, or cut the network.
+The app has to cope with that, so test these cases:
+
+\begin{itemize}
+  \item the app is force-closed and restarted;
+  \item the user denies a permission;
+  \item the connection is lost;
+  \item the session has expired;
+  \item the same stream event arrives twice;
+  \item the same job is dispatched twice.
+\end{itemize}
+
+\paragraph{Performance and Responsiveness} Performance testing determines if an application
+remains responsive under a defined load or resource limit. The usual categories are load,
+stress, endurance (soak), spike, and volume testing \cite{Ian15,Sag23}. The natural boundaries
+for this project are parser input size, malformed HTML, large forum or location responses,
+notification volume in SQLite, stream listener throughput, WebView route latency, startup and
+lifecycle transitions, and memory use during repeated navigation. Unit benchmarks can guard
+against algorithmic complexity, but they do not prove performance on a device. Native
 profiling is the right tool for startup, frame rendering, network waits, and memory growth.
-Keep such tests out of the ordinary suites, because they need controlled hardware and are
-sensitive to noise. CI should enforce only stable thresholds, such as a parser benchmark range
-on a fixed fixture, and every result should record the environment, the revision, and an
-owner.
+Keep such tests separate from ordinary suites because they require controlled hardware and are
+sensitive to noise. Continuous integration (CI) should enforce only stable thresholds, such as
+a parser benchmark range on a fixed fixture.
 
-\paragraph{Usability and Accessibility} Usability is the extent to which specified users can
-achieve specified goals with effectiveness, efficiency, and satisfaction in a given context of
-use \cite{ISO9241}. A usability test therefore asks whether a person can complete a task, not
-whether a route returns \q{200}. Lisa Crispin and Janet Gregory place usability testing among
-the business-facing tests that critique the product, next to exploratory and acceptance
-testing \cite{Crispin09}. Typical methods are moderated or unmoderated sessions, thinking
-aloud, task-completion measures, and questionnaires, applied here to age declaration, parental
-setup, navigation, chat, the forum, and notifications. Automated checks catch missing labels,
-low contrast, and invalid semantics against the WCAG success criteria \cite{WCAG22}, but they
-cover only part of them. Screen-reader comprehension, gesture alternatives, switch access, and
-plain language still need people. Accessibility defects are functional defects, and no
+\paragraph{Usability and Accessibility} According to ISO 9241 \cite{ISO9241}, usability is
+defined as "the extent to which a specified user can achieve specified goals with
+effectiveness, efficiency, and satisfaction in a given context of use." Therefore, a usability
+test asks whether a person can complete a task, not whether a route returns 200. Lisa Crispin
+and Janet Gregory categorize usability testing as a business-facing test that critiques the
+product, alongside exploratory and acceptance testing \cite{Crispin09}. Typical methods
+include moderated or unmoderated sessions, thinking aloud, task completion measures, and
+questionnaires. These methods were applied to age declaration, parental setup, navigation,
+chat, the forum, and notifications. Automated checks detect missing labels, low contrast, and
+invalid semantics against the WCAG success criteria \cite{WCAG22}, but they cover only a
+portion of the criteria. Screen-reader comprehension, gesture alternatives, switch access, and
+plain language still require human input. Accessibility defects are functional defects, and no
 screenshot match can prove that a native app is usable.
 
 
@@ -378,24 +389,24 @@ is the first defense:
   hidden dependencies between tests.
 \end{itemize}
 
-\noindent A fix for a flaky test must remove the nondeterminism. Raising a timeout blindly or
-retrying until the failure disappears is not a fix. If a third-party service, emulator, or OS
-process cannot be made deterministic, move it to a smoke tier and report its outcome
-separately. Quarantine is acceptable only as a temporary, visible measure; the test remains a
-debt until it is fixed or removed.
+\noindent A fix for a flaky test must remove the nondeterminism. Simply raising a timeout or
+retrying until the failure disappears is not a fix. If a third-party service, emulator, or
+operating system process cannot be made deterministic, move it to a smoke tier and report its
+outcome separately. Quarantine is only acceptable as a temporary, visible measure. The test
+remains a debt until it is fixed or removed.
 
-A trusted test must also be a strong one, since executing code is not the same as checking it.
-Coverage data shows which lines no test reached \cite{Fowl12}. Mutation testing asks a sharper
-question: would the tests notice a change in production behavior \cite{DeMil78,Jia11}? A
-mutation tool, such as Infection for PHP, alters conditions, operators, literals, or return
-values and expects at least one test to fail. A surviving mutant points either to a missing
-assertion or to an equivalent mutant that behaves exactly like the original. Property-based
-testing, popularized by QuickCheck \cite{Claes00}, states an invariant and checks it against
-many generated inputs: a parsed channel ID is never negative, pagination never yields an empty
-or duplicated page sequence, a stored value reads back unchanged, and a notification script
-without a channel always falls back to channel zero. Both techniques are expensive, so start
-them in the most important pure domains, where inputs are combinatorial and a small invariant
-describes a large input space.
+A trusted test must also be a robust one since executing code is not the same as verifying it.
+Coverage data shows which lines of code were not reached by the tests \cite{Fowl12}. Mutation
+testing asks a sharper question: Would the tests detect a change in production behavior
+\cite{DeMil78,Jia11}? A mutation tool, such as Infection for PHP, alters conditions,
+operators, literals, or return values and expects at least one test to fail. A surviving
+mutant either points to a missing assertion or to an equivalent mutant that behaves exactly
+like the original. Property-based testing, popularized by QuickCheck \cite{Claes00}, states an
+invariant and checks it against many generated inputs. For example, a parsed channel ID is
+never negative, pagination never yields an empty or duplicated page sequence, a stored value
+reads back unchanged, and a notification script without a channel always falls back to channel
+zero. Both techniques are expensive, so apply them to the most important pure domains where
+inputs are combinatorial and a small invariant describes a large input space.
 
 \paragraph{Automating Quality Gates} \q{phpunit.xml} defines two suites, \q{Unit} and
 \q{Feature}, and the testing environment: array cache, session, and mail drivers, a
@@ -412,18 +423,12 @@ $ php artisan test --testsuite=Feature
 in-memory database needs PHP's \q{pdo\_sqlite} extension; without it, the database-backed
 feature tests fail before reaching any assertion.
 
-The \q{.github/workflows/check.yml} workflow runs on every pull request and on every push to
-\q{main}. On PHP 8.4, it runs the Mago linter, the Mago analyser, a Pint formatting check, and
-then \q{composer test}. The checks run in order of cost, so the cheap lint and formatting steps
-fail first. Native builds live in a separate workflow. A pull-request gate keeps an unverified
-revision out of the base branch; a gate after the merge proves the integrated branch; a
-release gate proves the native artifact.
-
-A quality gate must be binary for the criterion it protects. A failing check blocks the merge
-only if branch protection makes the check required, so the workflow alone is not enough. An
-advisory metric can inform risk, but it must not masquerade as a pass. Empirical research links
+A quality gate must be binary for the criterion it protects. A failing check will only block
+the merge if branch protection requires the check, so workflow alone is not enough. Although
+an advisory metric can inform risk, it must not masquerade as a pass. Empirical research links
 test automation and continuous integration to stronger software delivery performance
-\cite{Fors18}. The pipeline can mature in stages, and the first three are already in place:
+\cite{Fors18}. The pipeline can mature in stages, and the first three stages are already in
+place:
 
 \begin{enumerate}
   \item run unit and feature suites on every pull request;
@@ -435,38 +440,40 @@ test automation and continuous integration to stronger software delivery perform
   \item introduce mutation and property-based testing for high-risk parsers and policies.
 \end{enumerate}
 
-\paragraph{Reviewing Testing Health} A test suite is maintained software in its own right.
-Review it for behavior, isolation, diagnostic quality, run time, and ownership. Each pull
-request should ask:
+\paragraph{Reviewing Testing Health} Tests are code too: they age, break, and slow down like
+any other code, so they need the same review. When a pull request adds or changes a test, the
+reviewer should check:
 
 \begin{itemize}
-  \item Does the test fail for the intended reason?
-  \item Does it sit at the lowest practical layer?
-  \item Is setup complete and teardown guaranteed?
-  \item Can another developer reproduce it locally?
-  \item Does it assert observable behavior rather than implementation detail?
-  \item Is it independent of the network, the wall clock, and test order?
-  \item If it is slow or external, is that boundary explicit?
+  \item \textbf{Right reason.} When the test fails, does it point to the bug it was written
+    for, not to an unrelated problem?
+  \item \textbf{Right level.} Could a smaller, faster test (unit instead of feature, feature
+    instead of end-to-end) check the same thing?
+  \item \textbf{Clean up.} Does the test prepare everything it needs, and does it always
+    remove what it created, even when it fails?
+  \item \textbf{Reproducible.} Can another developer run it on their machine and get the same
+    result?
+  \item \textbf{Behavior, not internals.} Does it check what the user or caller sees, so that
+    refactoring the code does not break it?
+  \item \textbf{Independent.} Does it pass without the network, at any date and time, and in
+    any order relative to other tests?
+  \item \textbf{Clearly marked.} If it is slow or needs an outside service, is it labelled so
+    (for example, in a separate group) that it can be skipped in ordinary runs?
 \end{itemize}
 
 \noindent Coverage is a useful map of untested code, not a quality target in itself
 \cite{Fowl12}. A line can execute without any assertion proving a requirement, and full
 coverage can coexist with missing security transitions or wrong acceptance behavior. CI
 currently runs without coverage collection, which is acceptable while coverage serves as an
-occasional map rather than a gate. For this project, prioritize the following invariants:
+occasional map rather than a gate.
 
-\begin{enumerate}
-  \item age declaration and parental-safety restrictions;
-  \item protected-route middleware and authorization;
-  \item authentication and session persistence;
-  \item remote-game parser compatibility;
-  \item notification and secure-storage persistence;
-  \item native bridge and lifecycle behavior;
-  \item release-critical APK and IPA journeys.
-\end{enumerate}
+When a bug reaches users or a later test stage, the fix should come with a test: the smallest
+one that fails without the fix and passes with it. That test stays in the suite, so the same
+bug cannot return unnoticed.
 
-\noindent When a defect escapes a layer, add the smallest permanent test that exposes it. Do
-not repair a red suite by deleting assertions or ignoring failures. A test that no longer
-represents the requirement must be replaced by a characterization test or a corrected
-specification. Tests are mandatory; the exact mix is an architectural decision. That decision
-should be explicit, risk-based, automated, and reviewed continuously.
+A failing suite is fixed by fixing the code, not by deleting assertions or skipping tests.
+Sometimes the test itself is wrong because the requirement has changed. Then the old test is
+replaced, not removed: either with a test of the new requirement, or with a characterization
+test that records the current behavior until the requirement is settled.
+
+Every project needs tests, but how many of each kind is a design choice.
