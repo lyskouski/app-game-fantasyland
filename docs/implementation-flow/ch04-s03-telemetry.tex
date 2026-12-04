@@ -1,0 +1,507 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\subsection{Observing with Telemetry}
+\markboth{Gating}{Observing with Telemetry} \label{telemetry}
+
+Static analysis predicts how code may behave, while tests prove how it behaves on a
+developer's machine and in continuous integration (CI). However, neither can tell what happens
+on thousands of devices with different operating systems, vendors' WebView builds, memory
+limits, and network conditions. Telemetry closes this gap by providing evidence of the
+released build and sending it back to the team. Without telemetry, a defect in production is
+only visible through a one-star review, which usually arrives late and without a stack trace.
+
+Telemetry is commonly divided into three types of signals that answer different questions. A
+\emph{crash report} answers the question of what broke by providing a stack trace, device
+model, OS version, and the build in which the crash occurred. An \emph{analytics event}
+answers what users actually do, such as which screens they open, which features are never
+used, and where they abandon a journey. A \emph{performance trace} answers how long things
+take, such as a cold start, screen rendering, or network request.
+
+Google’s SRE practice reduces monitoring to four \q{golden signals} (latency, traffic, errors,
+and saturation) \cite{Beye16}, while the observability movement adds that a signal is only
+useful when it can explain an unknown failure, not just raise an alarm on a known one
+\cite{Majo22}. For a mobile client, crashes and errors come first, followed by usage analytics
+and then performance.
+
+The choice of vendor matters less than the surrounding discipline. Firebase is the default
+option for mobile applications. Its Analytics and Crashlytics tools are free, share one
+console, and are integrated into both Android Studio and Xcode. Sentry is a strong alternative
+when one tool needs to cover native code, PHP, and JavaScript with the same issue model.
+Self-hosted products, such as Matomo or PostHog, store data on one's own infrastructure, but
+one must maintain it. Let's discuss Firebase Analytics and Crashlytics.
+
+It's important to highlight the privacy considerations before that. Telemetry involves
+processing personal data before it becomes an engineering task. These constraints shape the
+configuration instead of being added later.
+
+\begin{itemize}
+  \item \textbf{Consent}. Under the GDPR, analytics require an explicit opt-in. Therefore,
+  collection is disabled in the native manifests and only enabled at runtime after the user
+  agrees. Although crash reporting may be justified by legitimate interest, it is still
+  announced in the privacy policy and can be disabled in the settings.
+  \item \textbf{Minors}. For declared minors, analytics remain disabled regardless of consent,
+  and only crash reports without identifiers are sent. This follows the Google Play Families
+  policy and COPPA, which restrict software development kits (SDKs) that collect identifiers
+  from children.
+  \item \textbf{Minimization}. Events do not include nicknames, chat messages, game server
+  cookies, or free text. If a user identifier exists, it is a random UUID generated on the
+  device and not the game account.
+  \item \textbf{Disclosure}. All collected data types are declared in the Google Play Data Safety form and the App Store App Privacy section. The iOS Privacy Manifest (\q{PrivacyInfo.xcprivacy}) of the Firebase SDK is automatically bundled.
+\end{itemize}
+
+
+\subsubsection{Registering a Firebase Project}
+
+A Firebase project is created once in the Firebase console\footnote{
+\url{https://console.firebase.google.com}} and then receives one application per platform.
+The identifiers must match \q{NATIVEPHP\_APP\_ID} from \q{.env}, otherwise the SDK rejects the
+configuration at start:
+
+\begin{enumerate}
+  \item Create a project (e.g., \q{fantasyland}), and link it to a Google Analytics property
+  with the data retention reduced to the minimum required;
+  \item Add an Android app with the package name \q{com.tercad.fantasyland}, and download
+  \q{google-services.json};
+  \item Add an iOS app with the bundle ID \q{com.tercad.fantasyland}, and download
+  \q{GoogleService-Info.plist};
+  \item Open \emph{Crashlytics} in the console and enable it for both apps;
+  \item Put both files into the project root, next to \q{composer.json}.
+\end{enumerate}
+
+\noindent The configuration files contain API keys that identify the project rather than
+authorize access to it, but there is no reason to publish them in an open repository either.
+They are added to \q{.gitignore}, and the CI receives them as base64-encoded secrets, in the
+same way as the signing credentials:
+
+\begin{lstlisting}[language=terminal]
+$ base64 -w0 google-services.json \
+    | gh secret set FIREBASE_ANDROID
+$ base64 -w0 GoogleService-Info.plist \
+    | gh secret set FIREBASE_IOS
+\end{lstlisting}
+
+\begin{lstlisting}[language=yaml]
+- name: Restore Firebase configuration
+  env:
+    ANDROID: ${{ secrets.FIREBASE_ANDROID }}
+    IOS: ${{ secrets.FIREBASE_IOS }}
+  run: |
+    echo "$ANDROID" | base64 -d \
+      > google-services.json
+    echo "$IOS" | base64 -d \
+      > GoogleService-Info.plist
+\end{lstlisting}
+
+
+\subsubsection{Wiring a Telemetry Plugin}
+
+The official \q{firebase}-plugin of NativePHP covers push notifications only, so Analytics and
+Crashlytics are delivered by a dedicated plugin, scaffolded as described in
+section~\ref{nativephp} (\q{Creating Own Plugins}). The application never edits
+\q{build.gradle.kts} or the Xcode project directly: everything the SDK requires is declared in
+the plugin's manifest and merged by the compiler on each build. During development, the plugin
+is connected by a Composer \q{path}-repository:
+
+\begin{lstlisting}[language=terminal]
+$ php artisan native:plugin:create \
+    tercad/nativephp-firebase-telemetry
+$ composer config repositories.telemetry \
+    path ../nativephp-firebase-telemetry
+\end{lstlisting}
+
+{\interfootnotelinepenalty=10000
+\noindent The plugin described below has been published on Packagist as
+\q{tercad/nativephp-firebase-telemetry}\footnote{
+\url{https://packagist.org/packages/tercad/nativephp-firebase-telemetry}}, with its sources on
+GitHub\footnote{\url{https://github.com/lyskouski/nativephp_firebase_telemetry}}. The listings
+of this subsection are shortened excerpts of it. Besides them, the package contains Consent
+Mode support, a JavaScript error handler for WebView pages, and test assertions. Instead of a
+local path repository, an application installs it directly:\par}
+
+\begin{lstlisting}[language=terminal]
+$ composer require \
+    tercad/nativephp-firebase-telemetry
+$ php artisan native:plugin:register \
+    tercad/nativephp-firebase-telemetry
+\end{lstlisting}
+
+\noindent The manifest is the most important part of the integration. Android dependencies
+are versioned by the Firebase BoM (\q{platform(...)}-entries are written outside the quotes by
+the compiler), the Google Services plugin turns \q{google-services.json} into resources, and
+the Crashlytics plugin uploads R8 mapping files, so that obfuscated stack traces are readable.
+\q{project\_files} copies the configuration files from the project root into the generated
+native projects, and \q{required} breaks the build early if a file is missing. The
+\q{"params": ["context"]}-entry tells the compiler to construct a bridge class with an
+application \q{Context} instead of an activity, so the functions also work in background
+workers:
+
+\begin{lstlisting}
+// nativephp.json
+{
+  "namespace": "FirebaseTelemetry",
+  "bridge_functions": [{
+    "name": "FirebaseTelemetry.SetCollectionEnabled",
+    "android": "com.tercad.nativephp.firebasetelemetry
+      .FirebaseTelemetryFunctions.SetCollectionEnabled",
+    "ios": "FirebaseTelemetryFunctions
+      .SetCollectionEnabled",
+    "params": ["context"]
+  }, // ... LogEvent, RecordError, SetConsent, ...
+  ],
+  "android": {
+    "init_function": "com.tercad.nativephp
+      .firebasetelemetry.initializeFirebaseTelemetry",
+    "dependencies": { "implementation": [
+      "platform(com.google.firebase
+               :firebase-bom:35.1.0)",
+      "com.google.firebase:firebase-analytics",
+      "com.google.firebase:firebase-crashlytics"
+    ]},
+    "gradle_plugins": [
+      { "id": "com.google.gms.google-services",
+        "version": "4.4.4", "apply_to": "app" },
+      { "id": "com.google.firebase.crashlytics",
+        "version": "3.0.6", "apply_to": "app" }
+    ],
+    "meta_data": [{
+      "name":"firebase_analytics_collection_enabled",
+      "value": false
+    }, {
+      "name": "firebase_crashlytics_collection_enabled",
+      "value": false
+    }],
+    "project_files": [{
+      "sources": ["google-services.json",
+        "firebase/google-services.json"],
+      "destination": "app/google-services.json",
+      "required": true
+    }]
+  },
+  "ios": {
+    "init_function": "FirebaseTelemetryInit.configure",
+    "dependencies": { "pods": [
+      { "name": "FirebaseAnalytics",
+        "version": "~> 13.0" },
+      { "name": "FirebaseCrashlytics",
+        "version": "~> 13.0" }
+    ]},
+    "info_plist": {
+      "FIREBASE_ANALYTICS_COLLECTION_ENABLED":
+        false,
+      "FirebaseCrashlyticsCollectionEnabled":
+        false
+    },
+    "project_files": [{
+      "sources": ["GoogleService-Info.plist",
+        "firebase/GoogleService-Info.plist"],
+      "destination": "NativePHP/
+                      GoogleService-Info.plist",
+      "required": true
+    }]
+  },
+  "hooks": {
+    "post_build": "nativephp:firebase-telemetry
+                   :upload-symbols"
+  }
+}
+\end{lstlisting}
+
+\noindent Both collection flags are \q{false} on purpose: the SDK starts, but nothing leaves
+the device until the PHP side confirms consent. On Android, \q{FirebaseApp} is normally
+initialized by a content provider of the SDK; the \q{init\_function} only covers processes
+where the provider did not run. The compiler imports it and calls it with the application
+context, so it is a top-level function:
+
+\begin{lstlisting}
+// resources/android/FirebaseTelemetryInit.kt
+fun initializeFirebaseTelemetry(context: Context) {
+  if (FirebaseApp.getApps(context).isEmpty()) {
+    FirebaseApp.initializeApp(context)
+  }
+}
+\end{lstlisting}
+
+\noindent The bridge functions are thin wrappers, nested in a \q{FirebaseTelemetryFunctions}
+-object. Disabling Crashlytics also deletes reports that are cached on the device, so a
+withdrawn consent leaves nothing behind. \q{RecordError} rebuilds the exception with the
+frames sent from PHP, so Crashlytics groups issues by the PHP location of the error instead of
+the Kotlin bridge code:
+
+\begin{lstlisting}
+// resources/android/FirebaseTelemetryFunctions.kt
+object FirebaseTelemetryFunctions {
+  class ForeignException(name: String, msg: String)
+    : RuntimeException("$name: $msg")
+
+  class SetCollectionEnabled(
+    private val context: Context) : BridgeFunction {
+    override fun execute(parameters: Map<String, Any>)
+      : Map<String, Any> {
+      val analytics =
+        parameters["analytics"] as? Boolean ?: false
+      val crashlytics =
+        parameters["crashlytics"] as? Boolean ?: false
+      FirebaseAnalytics.getInstance(context)
+        .setAnalyticsCollectionEnabled(analytics)
+      FirebaseCrashlytics.getInstance()
+        .setCrashlyticsCollectionEnabled(crashlytics)
+      if (!crashlytics) {
+        FirebaseCrashlytics.getInstance()
+          .deleteUnsentReports()
+      }
+      return BridgeResponse.success(mapOf(
+        "analytics" to analytics,
+        "crashlytics" to crashlytics))
+    }
+  }
+
+  class RecordError(
+    private val context: Context) : BridgeFunction {
+    override fun execute(parameters: Map<String, Any>)
+      : Map<String, Any> {
+      val exception = ForeignException(
+        parameters["class"] as? String ?: "Error",
+        parameters["message"] as? String ?: "")
+      val frames = parameters["frames"] as? JSONArray
+      if (frames != null && frames.length() > 0) {
+        exception.stackTrace =
+          Array(frames.length()) { i ->
+            val frame = frames.getJSONObject(i)
+            StackTraceElement("",
+              frame.optString("symbol"),
+              frame.optString("file"),
+              frame.optInt("line"))
+          }
+      }
+      FirebaseCrashlytics.getInstance()
+        .recordException(exception)
+      return BridgeResponse.success(
+        mapOf("recorded" to true))
+    }
+  }
+}
+\end{lstlisting}
+
+\noindent The iOS side mirrors the same contract. The compiler inserts each \q{init\_function}
+into the generated \q{PluginBridgeFunctionRegistration.swift} as a plain call
+(\q{FirebaseTelemetryInit.configure()}), so it is declared as a static method of a caseless
+enum. It runs before the first bridge call, which guarantees that Firebase is configured before
+\q{SetCollectionEnabled} reaches it. The guard keeps the call idempotent if another plugin
+(e.g., push notifications) has already configured the default app:
+
+\begin{lstlisting}
+// resources/ios/FirebaseTelemetryInit.swift
+import FirebaseCore
+
+enum FirebaseTelemetryInit {
+  static func configure() {
+    guard FirebaseApp.app() == nil else { return }
+    FirebaseApp.configure()
+  }
+}
+\end{lstlisting}
+
+\noindent The bridge functions are nested in a \q{FirebaseTelemetryFunctions}-enum, so that
+their qualified names (e.g., \q{FirebaseTelemetryFunctions.} \q{SetCollectionEnabled}) match
+the \q{ios}-entries of the manifest. The collection flags set here are
+persisted by the SDK and override the \q{Info.plist}-defaults on the next start, exactly as on
+Android:
+
+\begin{lstlisting}
+// resources/ios/FirebaseTelemetryFunctions.swift
+import FirebaseAnalytics
+import FirebaseCrashlytics
+
+enum FirebaseTelemetryFunctions {
+  class SetCollectionEnabled: BridgeFunction {
+    func execute(parameters: [String: Any]) throws
+      -> [String: Any] {
+      let analytics =
+        parameters["analytics"] as? Bool ?? false
+      let crashlytics =
+        parameters["crashlytics"] as? Bool ?? false
+      Analytics
+        .setAnalyticsCollectionEnabled(analytics)
+      Crashlytics.crashlytics()
+        .setCrashlyticsCollectionEnabled(crashlytics)
+      if !crashlytics {
+        Crashlytics.crashlytics().deleteUnsentReports()
+      }
+      return BridgeResponse.success(data: [
+        "analytics": analytics,
+        "crashlytics": crashlytics])
+    }
+  }
+
+  class RecordError: BridgeFunction {
+    func execute(parameters: [String: Any]) throws
+      -> [String: Any] {
+      let model = ExceptionModel(
+        name: parameters["class"] as? String
+          ?? "Error",
+        reason: parameters["message"] as? String
+          ?? "")
+      let frames = parameters["frames"]
+        as? [[String: Any]] ?? []
+      model.stackTrace = frames.map {
+        StackFrame(
+          symbol: $0["symbol"] as? String ?? "",
+          file: $0["file"] as? String ?? "",
+          line: $0["line"] as? Int ?? 0)
+      }
+      Crashlytics.crashlytics()
+        .record(exceptionModel: model)
+      return BridgeResponse.success(
+        data: ["recorded": true])
+    }
+  }
+}
+\end{lstlisting}
+
+\noindent \q{RecordError} deliberately uses \q{ExceptionModel} instead of wrapping the message
+into an \q{NSError}. Crashlytics groups an \q{NSError} by its domain and code, so every PHP
+exception would collapse into one issue; an \q{ExceptionModel} is grouped by its name and
+frames, which carry the PHP class and the PHP location, the same as \q{ForeignException} on
+Android.
+
+Unlike Android, where the Crashlytics Gradle plugin uploads the R8 mapping during the release
+build, iOS crash reports are symbolicated only when the dSYM files of the exact build reach
+Firebase. The Xcode project is generated, so the usual \q{Run Script}-phase cannot be added by
+hand; instead, the \q{post\_build}-hook of the manifest runs an Artisan command of the plugin.
+NativePHP passes it the platform, the native project path, and whether the build is a release;
+for an iOS release archive, the command calls the uploader shipped with the pod:
+
+\begin{lstlisting}[language=terminal]
+# runs inside the generated iOS project
+$ Pods/FirebaseCrashlytics/upload-symbols \
+    -gsp NativePHP/GoogleService-Info.plist -p ios \
+    build/NativePHP.xcarchive/dSYMs/*.dSYM
+\end{lstlisting}
+
+\noindent An important detail is what Crashlytics actually sees. A NativePHP application has
+three runtimes: the native shell (Kotlin / Swift), the embedded PHP interpreter, and the
+WebView with JavaScript. Crashlytics catches only failures of the first one (and of the PHP
+runtime when it takes the process down). A PHP exception is rendered as an error page and is
+invisible to the SDK, so it has to be forwarded explicitly as a \emph{non-fatal} issue by
+\q{RecordError}, with the PHP frames as its stack trace.
+
+
+\subsubsection{Reporting from the Application}
+
+On the PHP side, the plugin exposes the \q{FirebaseTelemetry}-facade, and the application
+decides when it may be used. The decision is kept in one place, next to the age rules, so that
+a minor can never be tracked by accident from a new screen:
+
+\begin{lstlisting}[language=php8]
+// app/Services/TelemetryConsent.php
+final class TelemetryConsent
+{
+  private const KEY = 'telemetry_consent';
+
+  public static function grant(bool $analytics): void
+  {
+    SecureStorage::set(self::KEY,
+      $analytics ? 'all' : 'crashes');
+    self::apply();
+  }
+
+  public static function apply(): void
+  {
+    $consent = SecureStorage::get(self::KEY);
+    FirebaseTelemetry::setCollectionEnabled(
+      analytics: $consent === 'all'
+        && AgeAssurance::isAdult(),
+      crashlytics: $consent !== null,
+    );
+  }
+}
+\end{lstlisting}
+
+\noindent \q{apply()} is called on each start from \q{NativeServiceProvider::boot()} and after
+every change on the settings screen or the age screen. Uncaught PHP exceptions need no extra
+code: the plugin registers a \q{reportable()}-callback in Laravel's exception handler, so every
+reported exception (except those in \q{dontReport}) is forwarded by \q{recordException()},
+while Laravel's own logging stays intact. Exceptions caused by the external game server (a
+timeout or changed markup) keep their class name and frames, so that Crashlytics groups them
+separately from defects of the application itself. Messages may still contain personal data,
+so they are redacted before leaving the device:
+
+\begin{lstlisting}[language=php8]
+// app/Providers/AppServiceProvider.php
+public function boot(): void
+{
+  FirebaseTelemetry::redactUsing(
+    fn (string $message) => preg_replace(
+      '/\d{3,}/', '***', $message));
+}
+\end{lstlisting}
+
+\noindent Analytics events are named as a vocabulary rather than invented at each call site.
+Firebase logs \q{screen\_view} automatically only for native activities and view controllers,
+which a WebView-based shell does not change, so tab switches are logged explicitly. Event
+names and parameter keys are constants, because Firebase limits them (40 characters for a
+name, 25 parameters per event, 500 distinct event types per project) and silently drops
+everything above. The plugin checks these rules before the bridge call and throws
+\q{InvalidTelemetryData} in strict mode, so a wrong name fails in a test instead of disappearing
+on a device:
+
+\begin{lstlisting}[language=php8]
+// 'location', 'forum', ...
+FirebaseTelemetry::logScreenView($tab->name);
+
+FirebaseTelemetry::logEvent(
+  TelemetryEvent::STREAM_STARTED, [
+    // no channel or user names
+    'source' => 'background',
+  ]);
+\end{lstlisting}
+
+
+\subsubsection{Verifying the Pipeline}
+
+Telemetry is code, and an untested pipeline will usually fail silently. Events are dropped due
+to incorrect flags, and stack traces are unreadable because mapping files were not uploaded.
+Therefore, each part is verified on a real build before release.
+
+\paragraph{Locally} Analytics batches events for about an hour before sending them, which
+makes manual checks impossible. The \emph{DebugView} of the console shows events in real time
+once debug mode is enabled for a device. A test crash (\q{FirebaseTelemetry::testCrash()})
+confirms the end-to-end functionality of Crashlytics; the report appears after the application
+is started again:
+
+\begin{lstlisting}[language=terminal]
+# Android: enable DebugView for the app until reboot
+$ adb shell setprop debug.firebase.analytics.app \
+    com.tercad.fantasyland
+$ adb logcat -s FA FA-SVC FirebaseCrashlytics
+# iOS: add the launch argument in the Xcode scheme
+#   -FIRDebugEnabled
+\end{lstlisting}
+
+\paragraph{In tests} The native bridge is replaced by NativePHP's \q{FakeBridge}, which the
+plugin extends with telemetry assertions. Outside a device, and in a test suite without a
+\q{FakeBridge}, every facade call is a no-op, so the feature tests from section~\ref{testing}
+assert the privacy rules without a device: a declared minor never enables analytics:
+
+\begin{lstlisting}[language=php8]
+public function test_minor_skips_analytics(): void
+{
+  $bridge = FakeBridge::enable();
+  AgeAssurance::declare(now()->year - 12);
+
+  TelemetryConsent::grant(analytics: true);
+
+  $bridge->assertTelemetryCollection(
+    analytics: false, crashlytics: true);
+}
+\end{lstlisting}
+
+\paragraph{In releases} Each build sets \q{NATIVEPHP\_APP\_VERSION} and
+\q{NATIVEPHP\_APP\_VERSION\_CODE}, which Crashlytics uses to categorize issues by version.
+This ensures that a regression is attributed to the release that introduced it. For iOS, the
+dSYM files of a release build are uploaded by the plugin's \q{post\_build}-hook. For Android,
+the Gradle plugin uploads the R8 mapping during \q{assembleRelease}. The crash-free user
+metric of the previous version is the baseline. A staged rollout continues only if the new
+version does not fall below the baseline, turning telemetry into one more gate of the delivery
+pipeline.
