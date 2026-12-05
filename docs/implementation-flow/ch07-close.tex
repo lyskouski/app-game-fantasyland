@@ -1,0 +1,72 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\markboth{Continuing}{Continuing}
+
+Let's take a moment to look back. We started with a server-based language and a browser game
+designed for desktop screens. We finished with an application in the pockets of its users. Not
+one step of this process required us to leave the PHP ecosystem. Perhaps the most encouraging
+result of the whole journey is that the skills we already have are enough to reach a mobile
+device.
+
+Is NativePHP the ideal option for the upcoming project? The honest answer to any question
+about technology begins with two words: \emph{It depends}. Fred Brooks classified the
+difficulties of software development into two categories: \emph{essential}, which belong to
+the problem itself, and \emph{accidental}, which stem from our tools \cite{Broo87}. A good
+technology choice doesn't eliminate essential complexity, but it keeps accidental complexity
+small. For our application, the essential complexity was parsing an existing game and adapting
+it to a touchscreen. NativePHP allowed us to solve this problem using a language with which
+such work is routine. It shines in the same situations elsewhere:
+
+\begin{itemize}
+  \item a team that already knows PHP and Laravel wants to reach mobile users without learning
+  a new language first;
+  \item the application extends an existing web service or reuses its code and templates;
+  \item the logic can run on the device, with SQLite for local data and no backend to pay for;
+  \item a single codebase for Android and iOS matters more than pixel-perfect native screens.
+\end{itemize}
+
+\noindent Other tools may be a better fit when an application is mostly an animated, highly
+customized interface or depends on native SDKs that have no plugins yet. The good news is that
+there are many options, each with a strong community:
+
+\begin{itemize}
+  \item \textbf{Flutter} draws its own widgets with a rendering engine and uses Dart, which
+  gives consistent visuals and smooth animations on every platform.
+  \item \textbf{React Native} uses JavaScript or TypeScript and renders real native
+  components, which makes it a natural step for web front-end teams.
+  \item \textbf{Kotlin Multiplatform} shares business logic in Kotlin, while the interface
+  stays native or is shared with Compose Multiplatform.
+  \item \textbf{.NET MAUI} brings C\# and the .NET ecosystem to Android, iOS, macOS, and
+  Windows from one project.
+  \item \textbf{Capacitor} (with Ionic) and \textbf{Apache Cordova} package a web application
+  into a WebView and extend it with native plugins.
+  \item \textbf{Tauri} combines a Rust core with a web interface, first on desktops and now on
+  mobile platforms as well.
+\end{itemize}
+
+\noindent These tools are not competitors in a race with a single winner. Each one lowers the
+entry barrier for a different community, and NativePHP does it for one of the largest
+communities of web developers. Comparing them on a \q{Hello, World!} application says little;
+comparing them on a real problem, as we did in the conceptualizing section, says a lot --
+\href{https://github.com/lyskouski/plan}{https://github.com/lyskouski/plan}.
+
+The approach of this book isn't limited to games. Every
+long-living web service with loyal users is a candidate for a mobile client: a community forum,
+a school diary, a library catalog, a booking system of a sports club, or an internal tool of a
+company that already runs on Laravel. Offline-first applications are another promising area:
+with PHP and SQLite on the device, a field inspection form, a personal finance tracker, or a
+travel journal works without a network and synchronizes later. And whenever a native feature
+is missing, it can be added as a plugin and shared with everyone, just as we did with the
+telemetry plugin in the gating section.
+
+This book and its application are open, and they are meant to grow beyond
+their first edition
+(\href{https://github.com/lyskouski/app-game-fantasyland}{https://github.com/lyskouski/app-game-fantasyland}).
+Review chapters and point out what was unclear, or share your own NativePHP application and
+the lessons it taught you. Every contribution makes the path from zero to market a little
+shorter for the next developer.
+
+The first release is never the end of an application; it is the moment when real users start
+to shape it. The same is true for this book. Thank you for walking this path with me, and see
+you in the repository, in the stores, and in your own next application.
