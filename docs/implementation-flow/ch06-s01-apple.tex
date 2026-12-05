@@ -1,0 +1,296 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\subsection{Releasing to the App Store}
+\markboth{Distributing}{Releasing to the App Store} \label{d-ios}
+
+Apple's path to the store has the most guards. Each guard is a separate artifact created in a
+different place. The build fails with a different message when a guard is missing. The good
+news is that none of the steps require a Mac. The certificates can be created with
+\q{openssl}, and the build itself runs on a macOS runner in CI.
+
+\paragraph{Account} Distribution starts with a membership in the Apple Developer Program
+(\href{https://developer.apple.com/programs/}{https://developer.apple.com/programs}),
+which is paid annually. It can be opened by an individual or by an organization. An individual
+account publishes under the personal name of its owner, while an organization account shows
+the company name in the store and allows inviting team members. The \emph{Team ID} of the
+account (ours is \q{8PVKPQ758L}) is required by every following step. It is shown in the
+\emph{Membership details} section of the account page
+(\href{https://developer.apple.com/account}{https://developer.apple.com/account}),
+and next to the team name in the upper right corner of
+\emph{Certificates, Identifiers \& Profiles}.
+
+\paragraph{D-U-N-S Number} An organization is identified by its D-U-N-S Number, a unique
+nine-digit identifier of a business assigned by Dun \& Bradstreet (D\&B). Apple uses it to
+verify that the organization exists and that its name matches the legal entity. The number is
+free for Apple developers, and it is requested as follows:
+
+\begin{enumerate}
+  \item Open the D-U-N-S lookup tool of Apple
+  (\href{https://developer.apple.com/enroll/duns-lookup/}{https://developer.apple.com/enroll/duns-lookup})
+  and sign in with the Apple Account that will own the developer account.
+  \item Enter the legal name of the organization (not a trade name or a brand), its address,
+  and the contact details of a person who represents it. If D\&B already knows the
+  organization, the tool shows its number, and the rest of the list can be skipped.
+  \item Otherwise, submit the request for a new number. D\&B verifies the data and may contact
+  the representative by e-mail or phone; the number usually arrives within five business days.
+  \item If the data are inconsistent (e.g., the address in the request differs from the
+  registered one), the verification can take up to fifteen days. Corrections are requested
+  through the D\&B support for Apple developers
+  (\href{https://support.dnb.com/?CUST=APPLEDEV}{support.dnb.com/?CUST=APPLEDEV}).
+  \item After the number is issued, it takes a few more days until Apple receives it from
+  D\&B and the enrollment accepts it.
+\end{enumerate}
+
+\noindent Organizations must also have a public website on their own domain and an authorized
+representative who can sign legal agreements on their behalf. Apple may call that
+representative to confirm the request. Google Play asks organizations for it during account
+verification, and the Galaxy Store requires it for paid applications. Therefore, it is worth
+requesting it before anything else, as it is the most time-consuming step of the entire
+preparation process.
+
+\paragraph{Distribution Certificate} The certificate proves that the build originated from our
+team and hasn't been modified. Apple signs a certificate signing request (CSR), which we
+generate from our own private key. The command \q{php artisan native:credentials ios} creates
+both files, or we can use \q{openssl} directly:
+
+\begin{lstlisting}[language=terminal]
+$ openssl genrsa -out ios.key 2048
+$ openssl req -new -key ios.key \
+    -out ios.csr \
+    -subj "/emailAddress=you@mail.to/CN=Name/C=XX"
+\end{lstlisting}
+
+\noindent On a Mac, \emph{Keychain Access} does the same through \emph{Certificate Assistant},
+\emph{Request a Certificate From a Certificate Authority}. The CSR is uploaded in
+\emph{Certificates, Identifiers \& Profiles} as an \emph{Apple Distribution} certificate (older
+accounts may also show \emph{iOS Distribution (App Store and Ad Hoc)}), and Apple returns a
+\q{.cer}-file. The build machine needs the certificate together with the private key, packed
+into a password-protected \q{.p12}-file:
+
+\begin{lstlisting}[language=terminal]
+$ openssl x509 -in ios.cer -inform DER \
+    -out ios.pem -outform PEM
+$ openssl pkcs12 -export -legacy -out ios.p12 \
+    -inkey ios.key -in ios.pem
+\end{lstlisting}
+
+\noindent The \q{-legacy}-flag matters. OpenSSL 3 changed the default algorithms of
+\q{pkcs12}, and the macOS keychain rejects such a file with \q{MAC verification failed}. On a
+Mac, the certificate can instead be installed into Keychain Access and exported from there
+(\emph{Export}, \emph{Personal Information Exchange (.p12)}) with a password.
+
+\paragraph{App ID} The App ID registers the bundle identifier of the application in the
+developer account. It's created once, in the \emph{Identifiers}-list of \emph{Certificates,
+Identifiers \& Profiles}
+(\href{https://developer.apple.com/account/resources/identifiers/list}{developer.apple.com/account/resources/identifiers/list}):
+
+\begin{enumerate}
+  \item Click the \q{+}-button next to the \emph{Identifiers}-title, choose \emph{App IDs}, and
+  then the type \emph{App}.
+  \item Enter a \emph{Description} (it is visible only in the portal, e.g., \q{Fantasyland}).
+  \item Select \emph{Explicit} as the \emph{Bundle ID} and enter exactly the value of
+  \q{NATIVEPHP\_APP\_ID} from \q{.env}: \q{com.tercad.fantasyland}. A wildcard ID can't be used
+  for an application in the App Store.
+  \item Check only the \emph{Capabilities} that the application uses. Ours needs none. Push
+  notifications, for example, would require \emph{Push Notifications} here and a new profile
+  afterwards.
+  \item Click \emph{Continue}, check the summary, and click \emph{Register}.
+\end{enumerate}
+
+\paragraph{Provisioning Profile} The profile binds the app ID to the distribution certificate
+and serves as a second layer of protection for signing. A build signed with a valid
+certificate but a profile from another application is rejected. The profile is created in the
+\emph{Profiles}-list of the same portal
+(\href{https://developer.apple.com/account/resources/profiles/list}{developer.apple.com/account/resources/profiles/list}):
+
+\begin{enumerate}
+  \item Click the \q{+}-button, and select \emph{App Store Connect} (named \emph{App Store} in
+  older versions of the portal) in the \emph{Distribution}-group. The \emph{Development} and
+  \emph{Ad Hoc} types can't be uploaded to the store.
+  \item Select the App ID registered above (\q{com.tercad.fantasyland}) and click
+  \emph{Continue}.
+  \item Select the distribution certificate that is also used by the pipeline. A profile
+  bound to another certificate fails the signing, even if both are valid.
+  \item Enter a \emph{Provisioning Profile Name} (e.g., \q{Fantasyland Distribution}) and click
+  \emph{Generate}, then \emph{Download}. The result is a \q{.mobileprovision}-file.
+\end{enumerate}
+
+\noindent A profile is only valid as long as its certificate is valid. When the distribution
+certificate expires after a year and is renewed, the profile becomes invalid and must be
+regenerated. The pipeline's secret must also be updated. The same applies when a capability of
+the App ID changes. It's also easy to mistakenly use the wrong profile when one developer
+account serves several projects. For example, our first pipeline reused the profile of another
+application (\q{com.tercad.fingrom}) and failed until a dedicated profile was created for
+\q{com.tercad.fantasyland}.
+
+\paragraph{App Store Connect} The developer portal describes \emph{who} signs the application.
+App Store Connect (\href{https://appstoreconnect.apple.com}{appstoreconnect.apple.com}) is
+where the application lives as a product, including its store page, builds, testers, and
+reviews. Two things should be prepared there before the first upload.
+
+The first one is the \emph{application record}. Each uploaded build is attached to the record
+with the same bundle  identifier. Without it, the upload is refused. The application record is
+created in the \emph{Apps}-section:
+
+\begin{enumerate}
+  \item Click the \q{+}-button next to the \emph{Apps}-title and choose \emph{New App}.
+  \item Check the platform \emph{iOS}.
+  \item Enter the \emph{Name} that users will see in the store. It must be unique across the
+  whole App Store and is limited to 30 characters, so a short subtitle is often added to the
+  game title (ours is \q{Fantasyland: League of Heroes}).
+  \item Select the \emph{Primary Language} of the listing.
+  \item Select the \emph{Bundle ID} from the list. It contains the App IDs registered in the
+  developer portal, so \q{com.tercad.fantasyland} appears here after the previous step.
+  \item Enter an \emph{SKU}, an internal identifier that is never shown to users
+  (e.g., \q{fantasyland}), leave \emph{User Access} as \emph{Full Access}, and click
+  \emph{Create}.
+\end{enumerate}
+
+\noindent The listing itself (screenshots, description, age rating, privacy details) can be
+filled in later, before the submission. The record is enough to receive builds and to
+distribute them through TestFlight.
+
+Normally, uploading a build requires signing in with an Apple account protected by two-factor
+authentication, which a CI runner can’t do. An App Store Connect API key replaces this
+sign-in. The command \q{native:package} uses the key with \q{--upload-to-app-store} to
+authenticate as the team. The account holder or an administrator creates it in
+\emph{Users and Access}, the section that is opened from the top menu of App Store Connect
+(\href{https://appstoreconnect.apple.com/access/users}{appstoreconnect.apple.com/access/users}).
+The keys are on its \emph{Integrations}-tab, which can also be opened directly
+(\href{https://appstoreconnect.apple.com/access/integrations/api}{appstoreconnect.apple.com/access/integrations/api}):
+
+\begin{enumerate}
+  \item Open the \emph{Integrations}-tab and select \emph{App Store Connect API} in the side
+  menu. On the first visit, API access has to be requested once by the account holder.
+  \item In the \emph{Team Keys}-tab, click the \q{+}-button.
+  \item Enter a name that tells what the key is used for (e.g., \q{CI/CD Pipeline Key}) and
+  select the access \emph{App Manager}, which is enough to upload builds. Click
+  \emph{Generate}.
+  \item Click \emph{Download} next to the new key. The private key (\q{AuthKey\_<KEY\_ID>.p8})
+  can be downloaded only once; if it's lost, the key has to be revoked and created again.
+\end{enumerate}
+
+\noindent The page now shows the three values that the pipeline needs: the \q{.p8}-file
+(\q{--api-key-path}), the \emph{Key ID} from the list of keys (\q{--api-key-id}), and the
+\emph{Issuer ID} displayed above the list (\q{--api-issuer-id}). The Issuer ID identifies the
+App Store Connect organization and is a UUID; despite a similar purpose, it isn't the Team ID
+from the developer portal.
+
+\paragraph{The Pipeline} The pipeline needs six secrets \cite{Lysk26b}:
+
+\begin{itemize}
+  \item \q{IOS\_API\_KEY} -- the base64-encoded \q{.p8}-file from App Store Connect;
+  \item \q{IOS\_API\_KEY\_ID} and \q{IOS\_API\_ISSUER\_ID} -- the Key ID and the Issuer ID;
+  \item \q{IOS\_CERTIFICATE} -- the base64-encoded \q{.p12} distribution certificate;
+  \item \q{IOS\_CERTIFICATE\_PASSWORD} -- the password of the \q{.p12}-file;
+  \item \q{IOS\_PROVISIONING\_PROFILE} -- the base64-encoded \q{.mobileprovision}-file.
+\end{itemize}
+
+\noindent A GitHub secret can only hold text, but three of these values are binary files (e.
+g., \q{.p12} and \q{.mobileprovision}) or files whose line breaks must be preserved (e.g.,
+\q{.p8}). If pasted as is, they would be corrupted. Therefore, each file is converted into a
+single line of Base64 text, stored as the secret, and decoded back into the original bytes on
+the runner:
+
+\begin{lstlisting}[language=terminal]
+# Linux: disables line wrapping
+$ base64 distr.p12 > distr.p12.txt
+# macOS: the output isn't wrapped by default
+$ base64 -i distr.p12 -o distr.p12.txt
+# Windows (PowerShell)
+> [Convert]::ToBase64String(
+    [IO.File]::ReadAllBytes("distr.p12")) |
+    Set-Content -NoNewline distr.p12.txt
+\end{lstlisting}
+
+\noindent The same command is repeated for \q{distr.mobileprovision} and
+\q{AuthKey\_<KEY\_ID>.p8}. Before saving the result, it's worth checking that the text decodes
+into an identical file, because a missing character only shows up later as an unreadable
+certificate in the middle of a build (\q{certutil -encode} on Windows, for example, adds header
+lines that break the decoding):
+
+\begin{lstlisting}[language=terminal]
+$ base64 -d distr.p12.txt | cmp - distr.p12 \
+    && echo OK
+\end{lstlisting}
+
+\noindent The secrets are added in the repository on GitHub: \emph{Settings},
+\emph{Secrets and variables}, \emph{Actions}, \emph{New repository secret}, where the name
+(e.g., \q{IOS\_CERTIFICATE}) and the content of the \q{.txt}-file are pasted. The GitHub CLI
+does the same without copying through the clipboard, which also avoids a trailing line break
+added by an editor:
+
+\begin{lstlisting}[language=terminal]
+$ gh secret set IOS_CERTIFICATE < distr.p12.txt
+$ gh secret set IOS_CERTIFICATE_PASSWORD \
+    --body "p12-password"
+$ gh secret set IOS_API_KEY_ID --body "ABC123XYZ9"
+\end{lstlisting}
+
+\noindent The original files belong in a password manager, not the project folder.
+The first step of the job on the runner decodes the secrets back into files:
+
+\begin{lstlisting}[language=yaml]
+- name: Setup iOS signing credentials
+  env:
+    IOS_API_KEY: ${{ secrets.IOS_API_KEY }}
+    # ... IOS_CERTIFICATE, IOS_PROVISIONING_PROFILE
+  run: |
+    CRED=$GITHUB_WORKSPACE/ios-credentials
+    mkdir -p $CRED
+    echo -n "$IOS_API_KEY" | base64 -d \
+      > $CRED/api-key.p8
+    # ... distr.p12, distr.mobileprovision
+\end{lstlisting}
+
+\noindent The next step passes their paths to \q{native:package}, which signs the archive,
+exports the IPA, and uploads it to App Store Connect. A last step finds the \q{.ipa}-file in
+the Xcode output and attaches it to the GitHub release page:
+
+\begin{lstlisting}[language=yaml]
+- name: Create iOS build
+  env:
+    CRED: ${{ github.workspace }}/ios-credentials
+    # ... API_KEY_ID, API_ISSUER_ID, CERT_PASSWORD,
+    # PROFILE (path to .mobileprovision)
+  run: |
+    php artisan native:package ios \
+      --export-method=app-store \
+      --api-key-path="$CRED/api-key.p8" \
+      --api-key-id="$API_KEY_ID" \
+      --api-issuer-id="$API_ISSUER_ID" \
+      --certificate-path="$CRED/distr.p12" \
+      --certificate-password="$CERT_PASSWORD" \
+      --provisioning-profile-path="$PROFILE" \
+      --team-id=8PVKPQ758L \
+      --upload-to-app-store \
+      --no-tty
+\end{lstlisting}
+
+\noindent The runner image deserves the same attention as the code. App Store Connect accepts
+only builds made with a recent SDK, so the iOS job runs on an image with the required Xcode
+and checks the SDK version before building (section~\ref{market-review}).
+
+\paragraph{Export Compliance} Every upload asks whether the application uses encryption. HTTPS
+provided by the operating system is exempt, so for our application the answer is \q{no}. To
+avoid answering it for every build, the answer can be declared in \q{Info.plist} with the
+\q{ITSAppUsesNonExemptEncryption}-key set to \q{false}. An application with its own
+cryptography needs export documentation instead, and some countries (e.g., France) require a
+separate declaration.
+
+\paragraph{TestFlight} An uploaded build appears in the \emph{TestFlight}-tab after
+processing. Internal testers (members of the team) get it immediately. For everyone else, we
+create an \emph{External Testing} group and submit the build for a beta review, which is
+usually shorter than the full review. Once approved, \emph{Enable Public Link} gives a URL
+that anyone can open to join the test, which is how our players receive pre-releases. A build
+in TestFlight expires after 90 days, which is another reason to release regularly.
+
+\paragraph{Submission} The release itself is prepared on the application page. This includes
+screenshots for the required device sizes, the description and keywords in each language, the
+support and privacy policy URLs, the age rating questionnaire, the \emph{App Privacy} section,
+and notes for the reviewer with a demo account. Then, select and submit a processed build for
+review. After approval, the release can be published immediately, on a specific date, or
+manually. A phased release spreads an update over seven days, which allows time to stop the
+release if the crash-free rate drops.
+

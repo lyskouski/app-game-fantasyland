@@ -1,0 +1,242 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\subsection{Releasing to Android Stores}
+\markboth{Distributing}{Releasing to Android Stores} \label{d-android}
+
+Android has no single gatekeeper. The same signed bundle can be published to Google Play,
+Samsung Galaxy Store, Huawei AppGallery, and other marketplaces. Each marketplace reaches
+users that the others don't. We publish our application in three Android stores, and they all
+receive the same \q{.aab}-file from the GitHub release page.
+
+\paragraph{The Upload Key} An Android package is signed with a key from a Java keystore. It is
+generated once with \q{keytool} (a part of the JDK) or with
+\q{php artisan native:credentials android}, which asks for the passwords and writes the
+keystore into the \q{credentials/}-folder:
+
+\begin{lstlisting}[language=terminal]
+$ keytool -genkey -v -keystore key.jks \
+    -keyalg RSA -keysize 2048 \
+    -validity 10000 -alias key
+\end{lstlisting}
+
+\noindent The keystore represents the identity of the application. An update signed with a different key is rejected as belonging to a different application. Therefore, the file and its password should be stored in a password manager or CI secrets, but never in the repository. Modern stores reduce the risk with store-managed signing. In Google Play App Signing, for example, our key becomes an upload key. The store verifies uploads with it and re-signs the application with its own key. When an existing key becomes the app signing key, the console offers its public encryption key and the PEPK tool, which exports the key in an encrypted form:
+
+\begin{lstlisting}[language=terminal]
+$ java -jar pepk.jar --keystore=key.jks \
+    --alias=key --include-cert \
+    --output=google-play_output.zip \
+    --rsa-aes-encryption \
+    --encryption-key-path=./google-play_key.pem
+\end{lstlisting}
+
+\noindent If you lose your upload key, you can reset it through support. The command
+\q{php artisan native:credentials --reset} generates a new keystore and PEM certificate for
+such a request, so you won't lose the application.
+
+\paragraph{Packaging} \q{php artisan native:package android} builds and signs the bundle in
+one step. In CI, the keystore comes from a base64 secret (prepared in the same way as the iOS
+certificate, section~\ref{d-ios}), and the passwords are passed as options:
+
+\begin{lstlisting}[language=yaml]
+- name: Create Android build
+  env:
+    ANDROID_JKS: ${{ secrets.ANDROID_JKS }}
+    ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+  run: |
+    echo -n "$ANDROID_JKS" | base64 -d > key.jks
+    php artisan native:package android \
+      --build-type=bundle \
+      --keystore=key.jks \
+      --keystore-password=$ANDROID_KEY \
+      --key-alias=key \
+      --key-password=$ANDROID_KEY \
+      --no-tty
+\end{lstlisting}
+
+\noindent The result, \q{app-release.aab}, is written to the \q{bundle/release/}-folder
+of the generated project's outputs (\q{nativephp/android/app/build/outputs}). A few details
+about the runner are worth knowing, as we experienced a failed release with each one. The
+Ubuntu image requires the Android command-line tools, the accepted licenses, and the platform
+and build tools of the target API:
+
+\begin{lstlisting}[language=terminal]
+$ yes | sdkmanager --licenses
+$ sdkmanager "platform-tools" \
+    "platforms;android-33" "build-tools;33.0.2"
+\end{lstlisting}
+
+\noindent The SDK location must then be written into \q{nativephp/android/local.properties}
+(\q{sdk.dir=...}), because the generated project doesn't know where it is. Gradle of the
+generated project runs on JDK 17, while newer runner images default to a newer JDK; and when
+\q{native:package} fails, its output is short, so the job reruns \q{./gradlew bundleRelease
+--stacktrace} to print the real error. The patch of the generated manifest that marks the
+screen orientation as optional (section~\ref{market-review}) runs before packaging, too.
+
+
+\subsubsection{Google Play}
+
+An application is created in the Play Console
+(\href{https://play.google.com/console}{play.google.com/console}) after a one-time
+registration fee. The console asks for the default language, the title, and whether it is a
+game or an app, and then leads through a list of declarations: the privacy policy URL, app
+access (a demo account for the reviewer), ads, the content rating questionnaire, the target
+audience, and the \emph{Data safety} form. All of them must be completed before the first
+release can be sent for review.
+
+Releases move through tracks. The \emph{internal testing} track delivers a build to up to 100
+testers within minutes without a review. \emph{Closed} and \emph{open testing} are reviewed
+and visible to wider groups. \emph{Production} is the store itself. New personal developer
+accounts have an additional requirement. Before the first production release, the application
+must pass a closed test with at least twelve testers for fourteen days. For a niche
+application, this step takes the longest of the entire distribution process, so the test group
+should be recruited from the community in advance.
+
+\q{php artisan native:package} can also upload the bundle itself through the Google Play
+Developer API. A pipeline can't sign in as a person, so it acts as a \emph{service account}: a
+technical Google account that belongs to a Google Cloud project and authenticates with a
+private key in a JSON file. Preparing it takes three steps:
+
+\begin{enumerate}
+  \item \textbf{Enable the API.} In the Google Cloud console
+  (\href{https://console.cloud.google.com}{console.cloud.google.com}), create a project (e.g.,
+  \q{fantasyland-ci}) or select an existing one. Then open \emph{APIs \& Services},
+  \emph{Library}, find \emph{Google Play Android Developer API}, and click \emph{Enable}.
+  \item \textbf{Create the service account and its key.} In \emph{IAM \& Admin},
+  \emph{Service Accounts}, click \emph{Create service account}, enter a name (e.g.,
+  \q{play-publisher}), and finish the wizard without granting any Cloud roles: the access to
+  the store is granted in the Play Console, not here. After the wizard, the service account
+  appears in the list of \emph{Service Accounts} as a row with its e-mail
+  (\q{play-publisher@...}). Click this e-mail to open the details page of the service account,
+  switch to the \emph{Keys}-tab at the top of the page, and choose \emph{Add key},
+  \emph{Create new key}, select the key type \emph{JSON}, and click \emph{Create}. The browser
+  downloads the key file; like the \q{.p8}-key of Apple, it can't be downloaded again. If key
+  creation is disabled by an organization policy, it has to be allowed by the administrator
+  of the Cloud organization.
+  \item \textbf{Grant access in the Play Console.} Copy the e-mail of the service account
+  (e.g., \q{play-publisher@fantasyland-ci} followed by
+  \q{.iam.gserviceaccount.com}). In the Play Console, open
+  \emph{Users and permissions}, click \emph{Invite new users}, and paste the e-mail. On the
+  \emph{App permissions}-tab, add our application and grant the release permissions
+  (\emph{Release apps to testing tracks}, and \emph{Release to production} only if the
+  pipeline should publish to production), then click \emph{Invite user}. The invitation is
+  accepted automatically, but the permissions may take a while (up to a day) to take effect.
+\end{enumerate}
+
+\noindent The API publishes new versions of an existing application only. The application has
+to be created in the Play Console, and its first bundle has to be uploaded manually; after
+that, the pipeline can take over. The option \q{--google-service-key} (or the
+\q{GOOGLE\_SERVICE\_ACCOUNT\_KEY}-variable) expects a \emph{path} to the JSON file, not its
+content. Locally, it is simply the downloaded file:
+
+\begin{lstlisting}[language=terminal]
+$ php artisan native:package android \
+    --build-type=bundle \
+    --upload-to-play-store \
+    --play-store-track=internal \
+    --google-service-key=play-service.json
+\end{lstlisting}
+
+\noindent In CI, the key is stored as a secret (base64-encoded, as described in
+section~\ref{d-ios}) and written to a file before packaging:
+
+\begin{lstlisting}[language=yaml]
+- name: Create Android build
+  env:
+    PLAY_KEY: ${{ secrets.GOOGLE_PLAY_SERVICE_KEY }}
+  run: |
+    echo -n "$PLAY_KEY" | base64 -d \
+      > play-service.json
+    # keystore options as in the previous listing
+    php artisan native:package android \
+      --build-type=bundle \
+      --keystore=key.jks --key-alias=key \
+      --keystore-password=$ANDROID_KEY \
+      --key-password=$ANDROID_KEY \
+      --upload-to-play-store \
+      --play-store-track=internal \
+      --google-service-key=play-service.json
+\end{lstlisting}
+
+\noindent Uploading to the internal track and promoting a tested build to production in the
+console maintains a human decision at the final step. A production release can also be staged,
+starting with a percentage of users. It is increased only if the crash-free rate and reviews
+remain favorable.
+
+
+\subsubsection{Galaxy Store}
+
+Samsung's store is managed in the Seller Portal
+(\href{https://seller.samsungapps.com}{https://seller.samsungapps.com}). Registration is free
+and a D-U-N-S number (section~\ref{d-ios}) is needed only for paid applications and in-app
+purchases. Applications are registered with the same package name. Bundles are uploaded
+through the portal. Listings require screenshots, a description, an age rating, and a privacy
+policy URL. As we learned in section~\ref{market-review}, the review checks the listing as
+carefully as the binary: the description should promote the application, not other stores. The
+Galaxy Store supports staged distribution to a group of invited users, and its Developer API
+allows for automated uploads.
+
+So, in general, we would need to follow instructions from
+\href{https://developer.samsung.com/galaxy-store/galaxy-store-developer-api.html}{https://developer.samsung.com/galaxy-store/galaxy-store-developer-api.html}.
+
+
+\subsubsection{Huawei AppGallery}
+
+Huawei devices sold without Google services rely on AppGallery, making it the only way to
+reach part of the audience. Individuals and companies can register in the Huawei Developer
+Console (\href{https://developer.huawei.com/}{https://developer.huawei.com/}) and the identity
+verification process takes one to two business days. To sign the application with the store's
+own key, export the existing keystore with the PEPK tool and the encryption key from the
+\emph{App Signature} page:
+
+\begin{lstlisting}[language=terminal]
+$ java -jar pepk.jar --keystore key.jks \
+    --alias key --output sign.zip \
+    --encryptionkey {from "App signature"} \
+    --include-cert
+\end{lstlisting}
+
+\noindent Uploads are manual. In \emph{My apps}, the \emph{App Information} page collects the
+localization, category, and compatibility. The \emph{Version Information} page collects the
+countries, content rating, privacy statement and labels, notes for the reviewer, and bundle.
+Based on our experience, there are two things to check before submitting: the privacy policy
+must describe exactly what the application does, and the minimum Android version must not
+exclude the devices that the store mainly serves (section~\ref{market-review}).\\
+\\
+
+\noindent For most developers, Android distribution means Google Play. The other marketplaces
+seem like an optional extra. For our application, however, they are part of the strategy for
+several reasons.
+
+\paragraph{Reach} Not all Android devices have Google Play. Since 2019, Huawei phones have
+shipped without Google Mobile Services, so their owners install applications from AppGallery.
+Samsung devices come with the Galaxy Store preinstalled, and some owners use it as their
+primary search engine. In some regions, Google Play is unavailable or limited. Each additional
+store reaches players that Google Play doesn't.
+
+\paragraph{Independence} A single store is a single point of failure. An automated policy
+check, a suspended developer account, or a new requirement that we cannot meet in time can
+remove the application from all its users at once, and an appeal may take weeks. With several
+stores, such a decision affects only one channel, and players can continue to receive updates
+from the others. The same applies to the review process. A rejection in one store doesn't
+block a release in the others (section~\ref{market-review}). However, the lessons learned from
+every review improve the application for all of them.
+
+\paragraph{Low Cost} The extra channels are inexpensive. Registration in the Galaxy Store and
+AppGallery is free. Both accept the same signed \q{.aab}-file that is already attached to the
+GitHub release page. There is nothing to change in the code. The real costs are the listings
+in every store (screenshots, descriptions, and privacy declarations), manual uploads where no
+API is available, and keeping the versions in sync so a fix doesn't reach players of one store
+weeks after the others.
+
+\paragraph{Other Channels} The same reasoning applies to stores beyond the three we use.
+Regional stores, such as RuStore for Russian users, follow the same registration, signing, and
+review pattern. F-Droid builds open-source applications from their sources but doesn't accept
+proprietary dependencies, such as the Firebase SDK. Finally, the release page offers an APK
+that lets experienced users install the application directly on devices where no store is
+available.\\
+\\
+
+\noindent It's worth adding a store when its audience is larger than the effort required to
+maintain another listing. Every console reports installs per store, which show which channels
+pay off and which can be dropped after a few releases.

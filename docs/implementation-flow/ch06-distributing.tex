@@ -1,0 +1,72 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\markboth{Distributing}{Distributing} \label{distributing}
+
+The moment our code stops being ours is when it is released: signed, uploaded, reviewed, and
+installed on devices we will never see. Native PHP doesn't change the stores' rules. An iOS
+build still requires a distribution certificate and a provisioning profile, and an Android
+bundle still requires a keystore. However, NativePHP wraps the native toolchains into a single
+Artisan command, so the same pipeline produces both packages:
+
+\begin{lstlisting}[language=terminal]
+# Android App Bundle for Google Play
+$ php artisan native:package android \
+    --build-type=bundle
+# IPA for the App Store
+$ php artisan native:package ios \
+    --export-method=app-store
+\end{lstlisting}
+
+\noindent This section extends the step-by-step description of the flow for Android in
+\cite{Lysk26a} and for iOS in \cite{Lysk26b} with details that emerged after many releases.
+
+One important property of the result is that the package contains a complete PHP runtime
+alongside our Laravel code, making it larger than a typical native application of the same
+scope. During bundling, NativePHP removes development files and the excluded paths of
+\q{config/nativephp.php}, but the runtime itself stays.
+
+Before we examine each store, we must answer two questions once for the entire project: How
+are releases numbered, and what triggers them?
+
+\paragraph{Versioning} Every build carries two numbers. The version
+(\q{NATIVEPHP\_APP\_VERSION}) is what users see in the store, e.g., \q{1.5.1}. The build number
+(\q{NATIVEPHP\_APP\_VERSION\_CODE}) becomes \q{versionCode} on Android and \q{CFBundleVersion}
+on iOS, and both stores refuse an upload whose build number isn't higher than the previous
+one. There is a less obvious reason to keep it growing: outside the debug mode, the
+application extracts its bundled Laravel code only when the pair of numbers differs from the
+last extracted one. A new build installed with the same pair keeps running the old code.
+
+Although NativePHP can manage these numbers itself (\q{native:release patch|minor|major} bumps
+the version in \q{.env}, \q{native:check-build-number} asks the stores for their latest build
+number), but a pipeline benefits from a rule that needs no state. In our project, the version
+comes from the Git tag and the build number is the number of commits, which only increases:
+
+\begin{lstlisting}[language=yaml]
+# .github/workflows/create_release_page.yml
+- name: Get Tag Name
+  id: tag
+  run: echo "name=${GITHUB_REF#refs/tags/v}" \
+    >> $GITHUB_OUTPUT
+- name: Get Build Number
+  id: build_number
+  run: echo "build_number=$(git rev-list \
+    --count HEAD)" >> $GITHUB_OUTPUT
+\end{lstlisting}
+
+\paragraph{The Release Pipeline} A release is started by pushing a tag (\q{git tag v1.5.1 \&\&
+git push --tags}). The first job creates a GitHub release page with notes generated from the
+commit messages, and passes the version, the build number, and the upload URL to a build
+matrix. One job builds the Android bundle on Ubuntu and the other builds the iOS package on a
+macOS runner with Xcode. Both jobs write the numbers to the .env file, install the native
+projects (\q{php artisan native:install}), build the front-end assets, sign and package the
+application, and attach the result to the release page. The iOS job also uploads the package
+to App Store Connect. Builds for the other stores are uploaded manually from the same release
+page so that every store receives the same binary.
+
+Signing materials never enter the repository. Instead, keystores, certificates, profiles, and
+API keys are stored as Base64-encoded GitHub secrets and decoded into files at the start of a
+job.
+
+The command \q{php artisan native:credentials} generates the Android keystore and the iOS
+certificate signing request in the \q{credentials/}-folder.
