@@ -8,6 +8,7 @@
         <link rel="stylesheet" href="https://www.fantasyland.ru/css/f-style.css" type="text/css" />
         <link rel="stylesheet" href="https://www.fantasyland.ru/css/styles1.css" type="text/css" />
         @vite(['resources/css/index.css'])
+        @include('partials.telemetry')
     </head>
     <body><div class="body">
         <div class="main">

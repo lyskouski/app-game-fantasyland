@@ -15,6 +15,7 @@ use App\Http\Controllers\LabController;
 use App\Http\Controllers\LoginController;
 use App\Http\Controllers\MainController;
 use App\Http\Controllers\PreyController;
+use App\Http\Controllers\PrivacyController;
 use App\Http\Controllers\QuestController;
 use App\Http\Controllers\StoreController;
 use App\NativeComponents\HomeShell;
@@ -30,6 +31,10 @@ Route::get('/age', [AgeController::class, 'index']);
 Route::post('/age', [AgeController::class, 'declare']);
 Route::get('/parental', [AgeController::class, 'parental']);
 Route::post('/parental', [AgeController::class, 'parentalSave']);
+
+// Privacy (crash reports)
+Route::get('/privacy', [PrivacyController::class, 'index']);
+Route::post('/privacy', [PrivacyController::class, 'save']);
 
 // Authentication routes
 Route::get('/', [LoginController::class, 'index']);

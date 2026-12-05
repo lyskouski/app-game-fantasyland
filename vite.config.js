@@ -19,6 +19,7 @@ export default defineConfig({
                 'resources/js/ping.js',
                 'resources/js/timer.js',
                 'resources/js/swipe.js',
+                'resources/js/telemetry.js',
             ],
             refresh: true,
         }),

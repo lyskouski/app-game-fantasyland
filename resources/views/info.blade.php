@@ -10,6 +10,7 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
         @vite(['resources/css/index.css'])
+        @include('partials.telemetry')
     </head>
     <body><div class="body">
         <div class="main">
@@ -58,6 +59,11 @@
                 <form method="GET" action="/parental">
                     @csrf
                     <input type="submit" style="width:100%" value="Родительский контроль" />
+                </form>
+                <br />
+                <form method="GET" action="/privacy">
+                    @csrf
+                    <input type="submit" style="width:100%" value="Конфиденциальность" />
                 </form>
                 <br />
                 <br />

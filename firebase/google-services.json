@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "1089134081475",
+    "project_id": "fantasyland-a7cef",
+    "storage_bucket": "fantasyland-a7cef.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:1089134081475:android:b1fdb63ccfb0a7e9f03976",
+        "android_client_info": {
+          "package_name": "com.tercad.fantasyland"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDtZ5yF_A93T8jzhCk8adpgUyYDtx3_UoM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

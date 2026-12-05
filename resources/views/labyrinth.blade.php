@@ -11,6 +11,7 @@
         <link rel="preconnect" href="https://fonts.bunny.net">
         <link href="https://fonts.bunny.net/css?family=instrument-sans:400,500,600" rel="stylesheet" />
         @vite(['resources/css/index.css', 'resources/css/labyrinth.css', 'resources/js/ping.js', 'resources/js/labyrinth.js'])
+        @include('partials.telemetry')
     </head>
     <body><div class="body">
         <div class="main">

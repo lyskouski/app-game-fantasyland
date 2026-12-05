@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "e93d7cd01f4fc7c797f8f9779bae5deb",
+    "content-hash": "a204b3dab15e11ebc89e41e11ae1935a",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -6795,6 +6795,99 @@
                 }
             ],
             "time": "2026-10-26T21:55:04+00:00"
+        },
+        {
+            "name": "tercad/nativephp-firebase-telemetry",
+            "version": "v1.0.1",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/lyskouski/nativephp_firebase_telemetry.git",
+                "reference": "4ed3729a193e65188be9bbb8b53f06bbc7710f8e"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/lyskouski/nativephp_firebase_telemetry/zipball/4ed3729a193e65188be9bbb8b53f06bbc7710f8e",
+                "reference": "4ed3729a193e65188be9bbb8b53f06bbc7710f8e",
+                "shasum": ""
+            },
+            "require": {
+                "illuminate/console": "^11.0|^12.0|^13.0",
+                "illuminate/support": "^11.0|^12.0|^13.0",
+                "nativephp/mobile": "^4.0",
+                "php": "^8.3",
+                "symfony/finder": "^7.0|^8.0",
+                "symfony/process": "^7.0|^8.0"
+            },
+            "require-dev": {
+                "laravel/pint": "^1.24",
+                "orchestra/testbench": "^9.0|^10.0|^11.0",
+                "pestphp/pest": "^3.0|^4.0"
+            },
+            "type": "nativephp-plugin",
+            "extra": {
+                "laravel": {
+                    "aliases": {
+                        "FirebaseTelemetry": "Tercad\\FirebaseTelemetry\\Facades\\FirebaseTelemetry"
+                    },
+                    "providers": [
+                        "Tercad\\FirebaseTelemetry\\FirebaseTelemetryServiceProvider"
+                    ]
+                },
+                "nativephp": {
+                    "manifest": "nativephp.json"
+                }
+            },
+            "autoload": {
+                "psr-4": {
+                    "Tercad\\FirebaseTelemetry\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "The terCAD team"
+                }
+            ],
+            "description": "Firebase Analytics and Crashlytics for NativePHP Mobile apps, with consent-first defaults",
+            "keywords": [
+                "analytics",
+                "crashlytics",
+                "firebase",
+                "laravel",
+                "nativephp",
+                "nativephp-plugin",
+                "telemetry"
+            ],
+            "support": {
+                "issues": "https://github.com/lyskouski/nativephp_firebase_telemetry/issues",
+                "source": "https://github.com/lyskouski/nativephp_firebase_telemetry/tree/v1.0.1"
+            },
+            "funding": [
+                {
+                    "url": "https://donorbox.org/tercad",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://paypal.me/terCAD",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://www.buymeacoffee.com/lyskouski",
+                    "type": "custom"
+                },
+                {
+                    "url": "https://github.com/lyskouski",
+                    "type": "github"
+                },
+                {
+                    "url": "https://www.patreon.com/terCAD",
+                    "type": "patreon"
+                }
+            ],
+            "time": "2026-12-05T12:15:33+00:00"
         },
         {
             "name": "tijsverkoyen/css-to-inline-styles",

@@ -6,6 +6,7 @@
 namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
+use Tercad\FirebaseTelemetry\Facades\FirebaseTelemetry;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -17,5 +18,17 @@ class AppServiceProvider extends ServiceProvider
     /**
      * Bootstrap any application services.
      */
-    public function boot(): void {}
+    public function boot(): void
+    {
+        FirebaseTelemetry::redactUsing(self::redact(...));
+    }
+
+    /**
+     * Strip personal data from crash report messages before they leave the device:
+     * query strings of game server URLs (sessions, logins) and long numbers (IDs, PINs)
+     */
+    public static function redact(string $message): string
+    {
+        return (string) preg_replace(['/\?[^\s"\'<>]*/', '/\d{3,}/'], ['?***', '***'], $message);
+    }
 }

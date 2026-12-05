@@ -8,6 +8,7 @@
         <link rel="stylesheet" href="https://www.fantasyland.ru/css/f-style.css" type="text/css" />
         <link rel="stylesheet" href="https://www.fantasyland.ru/css/styles1.css" type="text/css" />
         <style type="text/css">TD {border-color:#555555;}</style>
+        @include('partials.telemetry')
     </head>
     <body><div class="body">
         <br />

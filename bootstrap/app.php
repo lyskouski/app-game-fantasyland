@@ -2,9 +2,11 @@
 
 use App\Http\Middleware\EnsureAgeAssurance;
 use App\Http\Middleware\HotfixForPostAction;
+use App\Services\TelemetryConsent;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Tercad\FirebaseTelemetry\Facades\FirebaseTelemetry;
 
 // Hotfix for POST data
 if (($_SERVER['REQUEST_METHOD'] ?? null) === 'POST' && empty($_POST)) {
@@ -43,5 +45,11 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Forward to Crashlytics as a non-fatal issue with PHP frames;
+        // returning nothing keeps Laravel's own logging intact
+        $exceptions->reportable(function (Throwable $e): void {
+            if (TelemetryConsent::crashReportsEnabled()) {
+                FirebaseTelemetry::recordException($e);
+            }
+        });
     })->create();

@@ -21,6 +21,7 @@
                 border: 0;
             }
         </style>
+        @include('partials.telemetry')
     </head>
     <body>
         <iframe src="https://www.citadel-liga.info/liga/{{ $url }}" allowfullscreen></iframe>
