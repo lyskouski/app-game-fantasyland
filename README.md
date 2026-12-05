@@ -6,6 +6,8 @@
 
 Unofficial client to League of Heroes (fantasyland.ru) made by Citadel (https://www.citadel-liga.info/liga)
 
+[Dev Manual](./docs/implementation-flow/README.md)
+
 | Type                     | Alpha Version         | Pre-Release                   | Release                       |
 | ------------------------ | ----------------------| ----------------------------- | ----------------------------- |
 | ![Apple](./docs/design-flow/icons/apple.png) iOS (Apple Store)    | [fantasyland_iOS.ipa](https://github.com/lyskouski/app-game-fantasyland/releases/latest) | [TestFlight](https://testflight.apple.com/join/xRJqAzNK) | [![iOS Apple Store](./docs/design-flow/badges/ios.png)](https://apps.apple.com/app/fantasyland-%D0%BB%D0%B8%D0%B3%D0%B0-%D0%B3%D0%B5%D1%80%D0%BE%D0%B5%D0%B2/id6760421192) |
