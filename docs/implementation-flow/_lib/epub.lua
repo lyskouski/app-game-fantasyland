@@ -61,7 +61,9 @@ local PRE = 'white-space:pre-wrap;overflow-wrap:anywhere;margin:1em 0;padding:0.
   .. THEME['background-color']
 
 local function flatten(block)
-  local html = pandoc.write(pandoc.Pandoc({ block }), 'html5', PANDOC_WRITER_OPTIONS)
+  -- Only the highlighting is taken from the EPUB options: their template would render a standalone page per block
+  local options = { highlight_style = PANDOC_WRITER_OPTIONS.highlight_style }
+  local html = pandoc.write(pandoc.Pandoc({ block }), 'html5', options)
   local code = html:match('<code[^>]*>(.*)</code>')
   if not code then
     return nil
