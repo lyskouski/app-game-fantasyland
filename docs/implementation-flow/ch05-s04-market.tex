@@ -1,0 +1,190 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\subsection{Passing Market Review}
+\markboth{Productionizing}{Passing Market Review}
+
+A store review isn't a code review. The reviewer is unfamiliar with the game, doesn't read our
+sources, and has only a few minutes to install the application, log in, and walk through its
+screens with the guidelines at hand \cite{Appl26, Goog26}. Anything that surprises them
+results in a rejection with a reference to a guideline number.
+
+\paragraph{User-Generated Content} The chat, forum, and email features display messages
+written by other players, which classifies our client as a social application according to the
+App Store. Guideline 1.2 requires such applications to have terms that forbid objectionable
+content, as well as ways to report it and reach the moderators. Since the content and its
+moderation belong to the game, we only had to make the existing mechanisms accessible from the
+application. We added a short end user license agreement (EULA) to the login page with links
+to the game rules and the moderation section of the forum. We also added a report action to
+every chat message. Tapping on the time of a message asks for confirmation and forwards it to
+the game's complaint endpoint:
+
+\begin{lstlisting}[language=php8]
+// app/Http/Controllers/ChatController.php
+public function claim() {
+  $notification = Notification::where('id',
+    request()->query('id'))->get();
+  // ... split "<b>{user}:</b> {message}"
+  $this->post('cgi/claim.php', [], [
+    'msg' => $message, 'who' => $user]);
+  Notification::where('id', $id)->delete();
+  return response(/* ... */);
+}
+\end{lstlisting}
+
+\noindent The reported message is also removed from the local history so that the player won't
+see it again. The same review led to the age screen and parental lock described in
+section~\ref{architecture}. Social features are only available to verified adults and can be
+closed behind a PIN by a parent.
+
+\paragraph{Account Deletion} Since the application allows users to create a game account, it
+must also allow users to delete their account from within the application (Guideline 5.1.1(v),
+\cite{Appl22}). Providing a link to a website or an email address for support is not enough.
+The account lives on the game server, so the new screens forward requests to the corresponding
+game pages. While at it, changing the password and email address has been moved into the same
+\emph{Management} block of the profile:
+
+\begin{lstlisting}[language=php8]
+// app/Http/Controllers/AccountController.php
+public function deleteAccount()
+{
+  $this->post('cgi/pl_delete.php');
+  return redirect('/');
+}
+\end{lstlisting}
+
+\paragraph{Data Minimization} The game's registration form asks for the gender of the
+character. On a website, this is a game setting, but in a native application, the reviewer saw
+an unnecessary personal question. The field wasn't removed because the game requires it;
+however, it was moved behind additional options with a preselected value. The same rule
+applies to every field, permission, and SDK: whatever the application asks for must be
+justified by a feature that the reviewer can see.
+
+\paragraph{Minimum Functionality} The most extensive rework came from a less specific remark.
+According to guideline 4.2 (\emph{Minimum Functionality}), an application that looks like a
+repackaged website falls under this category. Our first builds looked like one because section
+titles were drawn by GIF images loaded from the game server, colors came from the desktop
+design, and backgrounds were fetched over the network. The fix was a series of small changes
+rather than one feature. The titles became native-looking headers of our own stylesheet, the
+color scheme was revised for contrast, and the UI images moved from \q{public/} to
+\q{resources/}, so that Vite inlines them into the bundle. A reviewer explores the application
+with no knowledge of the game, so every dead end appears to be a broken application (guideline
+2.1, \emph{App Completeness}). A demo account and a short description of where to find the
+main features are included in the review notes, which saves one review round.
+
+\paragraph{Simulated Gambling} The game world features a lottery and roulette. They only use in-game currency, but the App Store review treated them as simulated gambling. This is regulated by guideline 5.3, which raises the age rating. Rather than deleting the locations from the map entirely, a neutral screen is placed on their pages that keeps the navigation and explains that the functionality is disabled:
+
+\begin{lstlisting}[language=php8]
+// app/Http/Controllers/MainController.php
+'lottogame.jpg' => fn($html)
+  => $this->disabled($html),
+'ldk_roulette.jpg' => fn($html)
+  => $this->disabled($html),
+\end{lstlisting}
+
+\noindent This is where an adapter architecture pays off. The client can decide which parts of
+the original service to show without making any changes to the server.
+
+\paragraph{An Honest Privacy Policy} AppGallery rejected the application due to its privacy
+policy, which stated that the application does not collect any data. Technically, we don't
+collect anything on our servers because we don't have any. However, the application accepts a
+login and password, stores them encrypted on the device, and sends them to the game. It also
+processes chat messages and the session identifier. Since reviewers compare the policy with
+the application's behavior, the policy was rewritten to describe exactly that, and the
+effective date was updated. Every new SDK extends this list. Since Crashlytics was added
+(section~\ref{telemetry}), crash reports must be declared in the policy, the Google Play
+\emph{Data Safety} form, and the App Store \emph{App Privacy} section.
+
+\paragraph{Device Reach} By default, NativePHP sets the minimum Android version to API 33
+(Android 13). While this is a reasonable choice for a new application, it excludes many
+devices that are still in use, especially in markets served by alternative stores. We lowered
+the value to 26 (Android 8), which is sufficient for our features:
+
+\begin{lstlisting}
+# .env
+NATIVEPHP_ANDROID_MIN_SDK=26
+\end{lstlisting}
+
+\noindent A less obvious filter was the screen orientation. A portrait-only activity makes
+the store assume that the \q{android.hardware.screen.portrait}-feature is required, and Google
+Play warns that such an application is unavailable on tablets, Chromebooks, and other
+large-screen devices. The manifest is generated on each build, so the CI marks both
+orientation features as optional before packaging:
+
+\begin{lstlisting}[language=html]
+<!-- AndroidManifest.xml, patched by CI -->
+<uses-feature
+  android:name="android.hardware.screen.portrait"
+  android:required="false" />
+\end{lstlisting}
+
+\paragraph{Store Listing} The listing is reviewed as strictly as the binary. The Galaxy Store
+returned the application because of its description. A store expects a listing to promote the
+application itself, not other stores where it's available. The fix was purely editorial, but
+it showed that titles, descriptions, and screenshots require the same attention to detail as
+the code and must be kept in sync for every language of the listing.
+
+\paragraph{Moving Requirements} Finally, some requirements change according to a calendar
+rather than in response to our code. For example, App Store Connect (ITMS-90725) warns that
+starting in April 2027, uploads must be built with the iOS 27 SDK. Additionally, Google Play
+raises the required target API level every year. A build that passed yesterday could be
+rejected tomorrow without a single changed line.
+
+In our case, the fix wasn't in the code but in the build machine. The iOS job ran on
+\q{macos-latest}, and its step picked a specific Xcode from a hard-coded chain of paths
+(\q{Xcode\_26.3}, \q{Xcode\_26.2}, ..., \q{Xcode\_26.0}). However, the \q{macos-latest} image
+tops out at Xcode 26.x, so no line of that chain could produce an iOS 27 SDK. The job was moved
+to the Xcode-based runner image that ships Xcode 27:
+
+\begin{lstlisting}[language=yaml]
+# .github/workflows/build.yml
+matrix:
+  include:
+    # - os: macos-latest
+    - os: xcode-27
+      target: iOS
+\end{lstlisting}
+
+\noindent The chain of paths was replaced by a rule that survives the next image update. This
+rule takes the newest installed Xcode on the runner and fails early if its SDK is older than
+the one the store requires. CI reports the problem within seconds instead of App Store Connect
+reporting it after a long build and upload:
+
+\begin{lstlisting}[language=terminal]
+LATEST_XCODE=$(ls -d /Applications/Xcode*.app \
+  | sort -V | tail -1)
+sudo xcode-select -s \
+  "$LATEST_XCODE/Contents/Developer"
+IOS_SDK_VERSION=$(xcrun --sdk iphoneos \
+  --show-sdk-version)
+if [ "${IOS_SDK_VERSION%%.*}" -lt 27 ]; then
+  echo "::error::iOS 27 SDK is required"
+  exit 1
+fi
+\end{lstlisting}
+
+\noindent The movement of dependencies is the same. The Firebase SDK from the previous section
+caused the Android build to fail twice. Its newest Android libraries require a more recent
+version of the Kotlin compiler than the one included in the NativePHP project template.
+Additionally, the requested iOS pods referred to a major version. Explicitly pinning versions
+and building every platform in CI before tagging a release turns such surprises into failed
+checks instead of failed releases.
+
+\paragraph{A Checklist Before Submission} Most of these rejections could have been avoided
+with a review of the checklist before each upload:
+
+\begin{itemize}
+  \item every screen with content from other users has a way to report it and a link to the
+  terms that forbid abuse;
+  \item an account that can be created in the application can also be deleted in it;
+  \item every requested field, permission, and SDK is justified by a visible feature;
+  \item the privacy policy, the \emph{Data safety} form, and the \emph{App Privacy} section
+  describe the current build, including third-party SDKs;
+  \item features that look like gambling are either disabled or reflected in the age rating;
+  \item the review notes contain a working demo account and a short path to the main
+  features;
+  \item the listing text and screenshots are up to date in every language and mention only
+  the store they are published in;
+  \item the build uses the SDK and target API level required by the stores in the coming
+  months, not only today.
+\end{itemize}

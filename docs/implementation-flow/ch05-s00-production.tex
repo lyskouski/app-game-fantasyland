@@ -1,0 +1,25 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\markboth{Productionizing}{Productionizing}
+
+Turning an application that works on our own phone into a product that people install from a
+store requires different kinds of effort. The code should already be well structured
+(section~\ref{architecture}), protected by static checks and tests (section~\ref{testing}),
+and observable once it leaves our hands (section~\ref{telemetry}). However, none of these
+measures answer the following questions: Why does the product exist? Who is it for? What does
+it cost to maintain? And will marketplaces accept it?
+
+A mobile client has one more stakeholder than a website: the store. Between a tagged release
+and a player, there are four review teams (Apple, Google, Samsung, and Huawei), each with its
+own guidelines, forms, and interpretations. While a website can be fixed in minutes, a
+rejected build must wait for another review round, which takes anywhere from a few hours to
+several days. That's why productionizing begins long before upload: every decision about data,
+content, and dependencies is also a decision about the review process.
+
+The productionization process can be broken down into four interrelated actions: the Vision
+(Why?) \cite{Wall19}, crafting a Strategy (Where? How?) \cite{Lafl13}, setting clear
+Objectives (What?) \cite{Doer18}, and creating a Roadmap (So What? When?) \cite{Lomb17}. For a
+small open-source project, the documents don't have to be extensive. A few paragraphs written
+down and revisited are enough to keep the project from drifting. They also make it easy to say
+“no” to a feature that doesn't serve the vision.

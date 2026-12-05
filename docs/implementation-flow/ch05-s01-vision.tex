@@ -1,0 +1,76 @@
+% Copyright 2026 The terCAD team. All rights reserved.
+% Use of this content is governed by a CC BY-NC-ND 4.0 license that can be found in the LICENSE file.
+
+\subsection{Visioneering}
+\markboth{Productionizing}{Visioneering}
+
+Crafting a compelling product vision demands a range of skills and discipline, but most of the
+time it starts with basic questions \cite{Barr13}. Let's answer them for our application
+instead of listing them:
+
+\begin{itemize}
+  \item \textbf{What is our purpose?} To let the players of a long-running browser game stay
+  in the game when they are away from a computer.
+  \item \textbf{Does a market exist, and can we access it?} The audience is small and
+  well-defined: the active community of League of Heroes. It's reached through the game's
+  forum and chat rather than through advertising.
+  \item \textbf{Will we face competition?} The mobile version of the website is the only
+  alternative, and the application improves on that experience.
+  \item \textbf{Can we clearly define our product?} An unofficial client that keeps every
+  rule on the game server and adapts the interface to a touchscreen
+  (section~\ref{architecture}).
+  \item \textbf{Do we need to involve other people?} Yes: the players who report defects, the
+  community that supports the game, and the store reviewers, whose requirements shape the
+  product as much as our own ideas.
+  \item \textbf{How will we finance it?} The application is free, without ads or purchases,
+  and relies on donations from its players. The \emph{Sponsor this project} button of the
+  repository
+  (\href{https://github.com/lyskouski/app-game-fantasyland}{github.com/lyskouski/app-game-fantasyland})
+  leads to GitHub Sponsors, Patreon, PayPal, Donorbox, and Buy Me a Coffee. Donations cover the
+  Apple Developer Program (an annual fee), a one-time registration on Google Play, while the
+  main investment remains the maintainer's time.
+  \item \textbf{What potential risks may we face?} Dependency on a server we don't control;
+  changes in its markup that break our parsers; store policies that change yearly; and a
+  single maintainer.
+\end{itemize}
+
+\noindent Right now we've built a thin adapter on top of someone else's game. But the vision
+is broader: \textbf{\q{to keep a living game world in the pocket of every player, without
+changing its rules}}. It is supported by three core values:
+
+\begin{itemize}
+  \item \textbf{Respect for the Original}. The server remains the source of truth. The
+  application doesn't add advantages, automate the gameplay, or hide anything the game shows.
+  A player using a phone plays the same game as a player using a desktop.
+  \item \textbf{Safety by Default}. Minors are protected by age assurance and parental
+  controls, personal data stays on the device, and every telemetry flag is off until the
+  player agrees (section~\ref{telemetry}).
+  \item \textbf{Openness}. The sources of both the application and this book are public, so
+  every player can verify what the client does with their account.
+\end{itemize}
+
+\noindent The financial aspect of such a vision is not about generating revenue, but rather,
+about sustainability. Since donations are voluntary and irregular, a project that depends on
+them can only survive if its costs remain predictable and lower than the level of support from
+its community. Therefore, recurring expenses are kept to a minimum. There is no backend of our
+own; builds run on free CI minutes when possible. Features that require a server, such as push
+notifications, are replaced by on-device work, like the background chat listener. Time is the
+real budget, so we spend it on what breaks most often: the parsers and the review requirements.
+
+To turn the vision into something measurable, we combine Objectives and Key Results (OKRs)
+\cite{Doer18} with Key Performance Indicators (KPIs) \cite{Marr12}. . OKRs define our desired
+outcome at the end of a period, while KPIs show our daily progress. Most of our KPIs are
+provided by the tools introduced in the previous section:
+
+\begin{itemize}
+  \item the crash-free users rate of the current version (Crashlytics);
+  \item the time between a markup change of the game and a release with the fixed parser;
+  \item the number of rejected submissions per release;
+  \item the average rating and the number of open reports in the issue tracker.
+\end{itemize}
+
+\noindent For instance, let's define the OKR for the first quarter of 2027. Objective:
+\q{Become the default way to play League of Heroes on a phone}. Key Result: \q{The
+application is published in all four stores with the same version}. Key Result: \q{The
+crash-free users rate stays above 99.5\%}. Key Result: \q{A broken page is fixed and released
+within 48 hours}. Key Result: \q{Bring one new contributor on board}.
