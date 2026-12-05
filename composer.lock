@@ -6798,16 +6798,16 @@
         },
         {
             "name": "tercad/nativephp-firebase-telemetry",
-            "version": "v1.0.1",
+            "version": "v1.0.2",
             "source": {
                 "type": "git",
                 "url": "https://github.com/lyskouski/nativephp_firebase_telemetry.git",
-                "reference": "4ed3729a193e65188be9bbb8b53f06bbc7710f8e"
+                "reference": "b01544fd9fdf9145d5dc175f50902ee84233e19d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/lyskouski/nativephp_firebase_telemetry/zipball/4ed3729a193e65188be9bbb8b53f06bbc7710f8e",
-                "reference": "4ed3729a193e65188be9bbb8b53f06bbc7710f8e",
+                "url": "https://api.github.com/repos/lyskouski/nativephp_firebase_telemetry/zipball/b01544fd9fdf9145d5dc175f50902ee84233e19d",
+                "reference": "b01544fd9fdf9145d5dc175f50902ee84233e19d",
                 "shasum": ""
             },
             "require": {
@@ -6863,7 +6863,7 @@
             ],
             "support": {
                 "issues": "https://github.com/lyskouski/nativephp_firebase_telemetry/issues",
-                "source": "https://github.com/lyskouski/nativephp_firebase_telemetry/tree/v1.0.1"
+                "source": "https://github.com/lyskouski/nativephp_firebase_telemetry/tree/v1.0.2"
             },
             "funding": [
                 {
@@ -6887,7 +6887,7 @@
                     "type": "patreon"
                 }
             ],
-            "time": "2026-12-05T12:15:33+00:00"
+            "time": "2026-12-05T12:47:07+00:00"
         },
         {
             "name": "tijsverkoyen/css-to-inline-styles",
