@@ -6,9 +6,9 @@
 
 
 - **Amazon Books**:
-  - Kindle eBook: ___
-  - Paperback: ___
-  - Hardcover: ___
+  - Kindle eBook: https://www.amazon.com/dp/B0HTK9SPTV
+  - Paperback: https://www.amazon.com/dp/B0HTZSG8MR
+  - Hardcover: https://www.amazon.com/dp/B0HTZL461K
 - **Google Books**
   - ___
 - **Apple Books**
